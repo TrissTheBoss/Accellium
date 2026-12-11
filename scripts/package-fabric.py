@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import re
 import shutil
 import subprocess
 import tomllib
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,22 +37,49 @@ def verify_release_source():
         raise SystemExit("Release Paper commit differs from the pinned submodule")
 
 
+def verify_archive(archive, name, nested_jars):
+    names = archive.namelist()
+    if len(set(names)) != len(names):
+        raise SystemExit(f"Duplicate entries in {name}")
+    jars = {entry for entry in names if entry.lower().endswith(".jar")}
+    if jars != nested_jars.keys():
+        raise SystemExit(f"Unexpected nested JAR inventory in {name}: {sorted(jars)}")
+    for entry in names:
+        if entry.startswith(("net/minecraft/", "assets/minecraft/")) or (
+            entry.startswith("data/minecraft/")
+            and entry not in {"data/minecraft/", "data/minecraft/datapacks/"}
+            and not entry.startswith("data/minecraft/datapacks/paper/")
+        ):
+            raise SystemExit(f"Unexpected Minecraft entry in {name}: {entry}")
+    if corrupt := archive.testzip():
+        raise SystemExit(f"Corrupted entry in {name}: {corrupt}")
+    for path, children in nested_jars.items():
+        with ZipFile(BytesIO(archive.read(path))) as child:
+            verify_archive(child, f"{name}!/{path}", children)
+
+
 def verify_bootstrap(directory):
     candidates = list(directory.glob(f"arclight-fabric-{METADATA['minecraft']}-*.jar"))
     if len(candidates) != 1:
         raise SystemExit(f"Expected one Fabric bootstrap JAR in {directory}, found {len(candidates)}")
     jar = candidates[0]
-    with ZipFile(jar) as archive:
-        required = {"common.jar", "gson.jar", "META-INF/installer.json",
-                    "io/izzel/arclight/server/Launcher.class"}
-        missing = required.difference(archive.namelist())
-        if missing:
-            raise SystemExit(f"Incomplete Fabric bootstrap: {', '.join(sorted(missing))}")
-        manifest = archive.read("META-INF/MANIFEST.MF").splitlines()
-        if b"Main-Class: io.izzel.arclight.server.Launcher" not in manifest:
-            raise SystemExit("Unexpected Fabric bootstrap launcher")
-        if corrupt := archive.testzip():
-            raise SystemExit(f"Corrupted Fabric bootstrap entry: {corrupt}")
+    nested_jars = {
+        "common.jar": {"META-INF/jars/fabric-permissions-api-0.7.0.jar": {}},
+        "gson.jar": {},
+    }
+    try:
+        with ZipFile(jar) as archive:
+            required = {"META-INF/MANIFEST.MF", "META-INF/installer.json",
+                        "io/izzel/arclight/server/Launcher.class"}
+            missing = required.difference(archive.namelist())
+            if missing:
+                raise SystemExit(f"Incomplete Fabric bootstrap: {', '.join(sorted(missing))}")
+            manifest = archive.read("META-INF/MANIFEST.MF").splitlines()
+            if b"Main-Class: io.izzel.arclight.server.Launcher" not in manifest:
+                raise SystemExit("Unexpected Fabric bootstrap launcher")
+            verify_archive(archive, jar.name, nested_jars)
+    except BadZipFile as error:
+        raise SystemExit(f"Invalid ZIP in Fabric bootstrap {jar}: {error}") from error
     print(f"Verified bootstrap structure: {jar}")
     return jar
 

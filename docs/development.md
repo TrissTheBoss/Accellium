@@ -93,6 +93,12 @@ A retry still timed out from Ubuntu. A fresh Windows bootstrap invocation downlo
 
 The direct download subsequently passed. Ubuntu resolved the Mojang host, and HTTPS still timed out after switching WSL to mirrored networking. The effective Hyper-V firewall policy blocked outbound traffic by default. An administrator added the WSL-specific outbound TCP 443 rule `Accellium-WSL-Outbound-HTTPS`. Ubuntu then received HTTP 200 from the Mojang version manifest. A fresh bootstrap in `/var/tmp/accellium-direct.mayy4j3j` downloaded 109 JARs directly in Ubuntu and exited with code 0 at the EULA prompt. The download log is `download.log`. This was verified with mirrored networking. See [Microsoft's Hyper-V firewall documentation](https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/hyper-v-firewall).
 
+### Hosted Asterfall verification
+
+The Windows and Ubuntu jobs passed in [GitHub Actions run 48803940588](https://github.com/TrissTheBoss/Accellium/actions/runs/48803940588) for commit `02f4c7aca5be2bc87d81c608dc90f3f94aa91cbf`. The downloaded Ubuntu bootstrap had SHA-256 `bc9614be710df3eb90d2bf5103397879e6875c904a6199b60d80d34388c25338` and passed the recursive archive check. It displayed `Accellium Asterfall` and exited with code 0 at the EULA prompt in a fresh WSL 2 directory using the previously downloaded libraries. This launch verified the CI-built banner. The earlier smoke runs supply the world and lifecycle evidence.
+
+The archive verifier was also exercised with temporary fixtures. It rejected a Minecraft class under `net/minecraft/`, an unexpected nested JAR, an invalid nested ZIP and a nested CRC mismatch.
+
 ## Architecture
 
 - `arclight-common` contains shared server integration, Mixins and plugin remapping. The loader modules wire common integration into Fabric, NeoForge and Forge. Follow common and loader-specific Mixins together when changing Minecraft hooks.

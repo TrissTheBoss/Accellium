@@ -3,7 +3,7 @@
 | Milestone | Status and exit criteria |
 | --- | --- |
 | 0. Research and baseline | Verified both source pins and two upstream Linux builds. The unmodified Windows build exposed a Paper source-preparation failure. The local fix produced a Fabric bootstrap on Windows, and its archive structure was checked. |
-| 1. Project foundation | GitHub fork cloned with upstream history and both local remotes configured. Foundation files applied to a local review branch. Local release staging and checksum verification passed. Hosted CI and GitHub draft creation are pending. |
+| 1. Project foundation | GitHub fork cloned with upstream history and both local remotes configured. Asterfall is on the default `main` branch. Local release staging and checksum verification passed. The foundation review branch and Asterfall on main both passed hosted Windows and Ubuntu builds. GitHub draft creation is pending. |
 | 2. Initial alpha | Windows and Ubuntu under WSL 2 passed startup, isolated world creation, save and restart, clean shutdown, and basic Fabric mod and Bukkit plugin lifecycle checks. A fresh dependency download passed on Ubuntu under WSL 2. Finish reviewing distributable contents and corresponding source before preparing `v0.1.0-alpha.1`. |
 | 3. Performance baseline | Compare pinned Arclight and Accellium on identical hardware, Java, seeds, configs, warmups and workloads. Publish raw results and repeat trials. |
 | 4. CPU and memory | Fix measured bottlenecks and repeat compatibility and world-integrity checks. |
