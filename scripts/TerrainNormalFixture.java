@@ -12,6 +12,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
+import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunctionCompiler;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
@@ -31,7 +33,7 @@ public final class TerrainNormalFixture {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 8 && args.length != 10) {
+        if (args.length != 8 && args.length != 10 && args.length != 11) {
             throw new IllegalArgumentException("Expected seed, width, x, z, warmups, repeats, y and scale");
         }
         long seed = Long.parseLong(args[0]);
@@ -49,10 +51,11 @@ public final class TerrainNormalFixture {
         }
 
         boolean density = args.length == 10 && args[8].equals("density");
-        if (args.length == 10 && !density) {
+        boolean volume = args.length == 11 && args[8].equals("volume");
+        if (args.length > 8 && !density && !volume) {
             throw new IllegalArgumentException("Unknown fixture mode");
         }
-        if (density && (originY != Math.rint(originY)
+        if ((density || volume) && (originY != Math.rint(originY)
                 || (long) originX + width - 1 > Integer.MAX_VALUE
                 || (long) originZ + width - 1 > Integer.MAX_VALUE)) {
             throw new IllegalArgumentException("Density coordinates must fit integer block positions");
@@ -94,19 +97,34 @@ public final class TerrainNormalFixture {
         Field offsetX = field(GradientNoise.class, "offsetX");
         Field offsetY = field(GradientNoise.class, "offsetY");
         Field offsetZ = field(GradientNoise.class, "offsetZ");
-        int count = width * width;
+        int height = volume ? Integer.parseInt(args[10]) : 1;
+        if (height < 1 || height > 32 || (long) width * width * height > 4_000_000L
+                || (volume && originY + height - 1 > Integer.MAX_VALUE)) {
+            throw new IllegalArgumentException("Invalid volume height or size");
+        }
+        int count = width * width * height;
         float[] results = new float[count];
+        DensityVolume sampleVolume = new DensityVolume(width, height, width, originX, (int) originY, originZ);
+        DensityBuffer sampleBuffer = DensityBuffer.createUnpooled(count);
         long[] elapsed = new long[repeats];
         for (int run = -warmups; run < repeats; run++) {
             long start = System.nanoTime();
-            for (int row = 0; row < width; row++) {
-                for (int column = 0; column < width; column++) {
-                    double x = ((double) originX + column) * scale;
-                    double z = ((double) originZ + row) * scale;
-                    results[row * width + column] = density
-                            ? sampler.sampleValue(SamplerContext.EMPTY_UNCACHED,
-                                    originX + column, (int) originY, originZ + row)
-                            : noise.get(x, originY, z);
+            if (volume) {
+                sampleBuffer.fill(0.0f);
+                noise.addToVolume(sampleBuffer, sampleVolume, scale, scale, 1.0f);
+                for (int index = 0; index < count; index++) {
+                    results[index] = sampleBuffer.get(index);
+                }
+            } else {
+                for (int row = 0; row < width; row++) {
+                    for (int column = 0; column < width; column++) {
+                        double x = ((double) originX + column) * scale;
+                        double z = ((double) originZ + row) * scale;
+                        results[row * width + column] = density
+                                ? sampler.sampleValue(SamplerContext.EMPTY_UNCACHED,
+                                        originX + column, (int) originY, originZ + row)
+                                : noise.get(x, originY, z);
+                    }
                 }
             }
             long duration = System.nanoTime() - start;
@@ -140,7 +158,7 @@ public final class TerrainNormalFixture {
             timings.println(java.util.Arrays.toString(elapsed));
         }
         try (BufferedOutputStream output = new BufferedOutputStream(
-                density ? Files.newOutputStream(Path.of(args[9])) : new FileOutputStream(FileDescriptor.out))) {
+                (density || volume) ? Files.newOutputStream(Path.of(args[9])) : new FileOutputStream(FileDescriptor.out))) {
             output.write(data.array());
         }
     }

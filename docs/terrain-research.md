@@ -267,3 +267,27 @@ binary stream, so the density fixture now writes its binary payload to a
 temporary file. The corrected fixtures compiled and the four initial checks
 passed. Full matrix execution, further devices, other noise configurations
 and density graphs remain outstanding.
+
+## Batched volume comparison
+
+The `volume` workload calls the pinned Minecraft `Noise.addToVolume` on a
+three-dimensional `DensityVolume`, using the actual JVM buffer as the
+reference. The OpenCL candidate preserves the volume's Y-major ordering and
+scales coordinates in the same order as the stack's volume path. Each
+candidate batch is compared bit for bit with the JVM buffer, and the runner
+reports CPU fallback on mismatch or device failure.
+
+```powershell
+javac -cp $dependencies -d $classes scripts/TerrainNormalFixture.java
+python scripts/terrain-stack-compare.py --classpath $classpath --workload volume --y -4 --width 32 --height 4 --device 0 --require-opencl
+python scripts/terrain-matrix.py --classpath $classpath --workload volume --device 0 > terrain-volume-matrix.json
+```
+
+On the Radeon RX 6800 XT, two 32 by 4 by 32 volumes matched the cached
+Minecraft JVM bit for bit. The first used seed 0, origin (0, -4, 0), and
+scale 1/16. The second used seed -9223372036854775808, origin
+(-30000000, -64, 29999000), and scale 1. The density regression also passed
+at seed 0. These are isolated samples using a single normal-noise
+configuration. Non-unit volume steps, different horizontal and vertical
+scales, other drivers, and the Paper-modified server volume implementation
+have not been verified. This research path is not yet attached to the server.

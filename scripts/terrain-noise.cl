@@ -160,18 +160,25 @@ __kernel void perlin_stack(uint width, int origin_x, int origin_z, double origin
 __kernel void perlin_normal(uint width, int origin_x, int origin_z, double origin_y, double scale,
                             uint layer_count, __global const double *offsets,
                             __global const uchar *permutations, __global const double *frequencies,
-                            __global const float *amplitudes, uint density, __global float *output) {
+                            __global const float *amplitudes, uint mode, uint height, __global float *output) {
     size_t i = get_global_id(0);
-    double x = ((double)origin_x + (double)(i % width)) * scale;
-    double z = ((double)origin_z + (double)(i / width)) * scale;
+    size_t horizontal = mode == 2 ? i / height : i;
+    double block_x = (double)origin_x + (double)(horizontal % width);
+    double block_z = (double)origin_z + (double)(horizontal / width);
+    double block_y = origin_y + (mode == 2 ? (double)(i % height) : 0.0);
+    double x = block_x * scale;
+    double z = block_z * scale;
     float sum = 0.0f;
-    double y = density ? origin_y * scale : origin_y;
+    double y = mode ? block_y * scale : block_y;
     for (uint layer = 0; layer < layer_count; ++layer) {
         double frequency = frequencies[layer];
-        float value = perlin_at(x * frequency, y * frequency, z * frequency,
+        double layer_x = mode == 2 ? block_x * (scale * frequency) : x * frequency;
+        double layer_y = mode == 2 ? block_y * (scale * frequency) : y * frequency;
+        double layer_z = mode == 2 ? block_z * (scale * frequency) : z * frequency;
+        float value = perlin_at(layer_x, layer_y, layer_z,
                                 offsets + 3 * layer, permutations + 256 * layer);
         sum += amplitudes[layer] * value;
     }
-    output[i] = density ? sum * sum : sum;
+    output[i] = mode == 1 ? sum * sum : sum;
 }
 #endif

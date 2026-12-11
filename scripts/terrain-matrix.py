@@ -13,6 +13,7 @@ COMPARISONS = {
     'stack': Path(__file__).with_name('terrain-stack-compare.py'),
     'normal': Path(__file__).with_name('terrain-stack-compare.py'),
     'density': Path(__file__).with_name('terrain-stack-compare.py'),
+    'volume': Path(__file__).with_name('terrain-stack-compare.py'),
 }
 SEEDS = (0, -1, -(2**63), 2**63 - 1)
 ORIGINS = ((0, 0), (-17, -33), (-30_000_000, 29_999_000),
@@ -45,7 +46,7 @@ def main():
     for device in args.device:
         for seed in SEEDS:
             for x, z in ORIGINS:
-                heights = (-64.0, -4.0, 320.0) if args.workload == 'density' else HEIGHTS
+                heights = (-64.0, -4.0, 320.0) if args.workload in ('density', 'volume') else HEIGHTS
                 for y in heights:
                     for scale in SCALES:
                         case = dict(device=device, seed=seed, x=x, y=y, z=z, scale=scale)
@@ -57,7 +58,7 @@ def main():
                             '--warmups', str(args.warmups), '--repeats', str(args.repeats),
                             '--timeout', str(args.timeout),
                         ]
-                        if args.workload in ('normal', 'density'):
+                        if args.workload in ('normal', 'density', 'volume'):
                             command.extend(('--workload', args.workload))
                         try:
                             process = subprocess.run(command, capture_output=True, text=True,
