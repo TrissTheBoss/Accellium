@@ -1,0 +1,104 @@
+uint lattice(uint x, uint z, uint seed) {
+    uint h = seed ^ (x * 0x9e3779b1U) ^ (z * 0x85ebca77U);
+    h = (h ^ (h >> 16)) * 0x7feb352dU;
+    h = (h ^ (h >> 15)) * 0x846ca68bU;
+    return (h ^ (h >> 16)) & 65535U;
+}
+
+uint blend(uint a, uint b, uint weight, uint step) {
+    return (a * (step - weight) + b * weight) / step;
+}
+
+__kernel void terrain(uint width, int origin_x, int origin_z, uint seed,
+                      __global uint *output) {
+    uint i = (uint)get_global_id(0);
+    uint x = (uint)(origin_x + (int)(i % width) + 1073741824);
+    uint z = (uint)(origin_z + (int)(i / width) + 1073741824);
+    uint value = 0;
+    for (uint step = 32; step >= 8; step >>= 1) {
+        uint cell_x = x / step, cell_z = z / step;
+        uint a = blend(lattice(cell_x, cell_z, seed), lattice(cell_x + 1, cell_z, seed), x % step, step);
+        uint b = blend(lattice(cell_x, cell_z + 1, seed), lattice(cell_x + 1, cell_z + 1, seed), x % step, step);
+        value += blend(a, b, z % step, step) * (step / 8);
+        seed ^= 0x27d4eb2dU;
+    }
+    output[i] = value;
+}
+#pragma OPENCL FP_CONTRACT OFF
+
+float fade(float t) {
+    return (t * t * t) * (t * (t * 6.0f - 15.0f) + 10.0f);
+}
+
+float interpolate(float a, float b, float weight) {
+    return a + weight * (b - a);
+}
+
+__kernel void perlin_blend(__global const float *input, __global float *output) {
+    size_t i = get_global_id(0);
+    size_t n = get_global_size(0);
+    float x = fade(input[i]);
+    float y = fade(input[n + i]);
+    float z = fade(input[2 * n + i]);
+    float a = interpolate(input[3 * n + i], input[4 * n + i], x);
+    float b = interpolate(input[5 * n + i], input[6 * n + i], x);
+    float c = interpolate(input[7 * n + i], input[8 * n + i], x);
+    float d = interpolate(input[9 * n + i], input[10 * n + i], x);
+    output[i] = interpolate(interpolate(a, b, y), interpolate(c, d, y), z);
+}
+
+__constant char gradient_directions[16][3] = {
+    {1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0},
+    {1, 0, 1}, {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1},
+    {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1},
+    {1, 1, 0}, {0, -1, 1}, {-1, 1, 0}, {0, -1, -1}
+};
+
+float perlin_gradient_sample(__global const uint *input, size_t i, size_t n, uint packed) {
+    float x = as_float(input[i]);
+    float y = as_float(input[n + i]);
+    float z = as_float(input[2 * n + i]);
+    float fade_y = fade(as_float(input[3 * n + i]));
+    float corners[8];
+    for (uint corner = 0; corner < 8; ++corner) {
+        uint index = (packed >> (4 * corner)) & 15u;
+        float dx = (corner & 1u) ? x - 1.0f : x;
+        float dy = (corner & 2u) ? y - 1.0f : y;
+        float dz = (corner & 4u) ? z - 1.0f : z;
+        corners[corner] = (float)gradient_directions[index][0] * dx
+                        + (float)gradient_directions[index][1] * dy
+                        + (float)gradient_directions[index][2] * dz;
+    }
+    float fade_x = fade(x);
+    float a = interpolate(corners[0], corners[1], fade_x);
+    float b = interpolate(corners[2], corners[3], fade_x);
+    float c = interpolate(corners[4], corners[5], fade_x);
+    float d = interpolate(corners[6], corners[7], fade_x);
+    return interpolate(interpolate(a, b, fade_y), interpolate(c, d, fade_y), fade(z));
+}
+
+__kernel void perlin_gradients(__global const uint *input, __global float *output) {
+    size_t i = get_global_id(0);
+    size_t n = get_global_size(0);
+    output[i] = perlin_gradient_sample(input, i, n, input[4 * n + i]);
+}
+
+__kernel void perlin_seeded(__global const uint *input, __global const uchar *permutation,
+                            __global float *output) {
+    size_t i = get_global_id(0);
+    size_t n = get_global_size(0);
+    uint cell_x = input[4 * n + i];
+    uint cell_y = input[5 * n + i];
+    uint cell_z = input[6 * n + i];
+    uint packed = 0;
+    for (uint corner = 0; corner < 8; ++corner) {
+        uint x = (cell_x + (corner & 1u)) & 255u;
+        uint y = (cell_y + ((corner >> 1) & 1u)) & 255u;
+        uint z = (cell_z + ((corner >> 2) & 1u)) & 255u;
+        uint first = permutation[x];
+        uint second = permutation[(first + y) & 255u];
+        uint gradient = permutation[(second + z) & 255u] & 15u;
+        packed |= gradient << (4 * corner);
+    }
+    output[i] = perlin_gradient_sample(input, i, n, packed);
+}
