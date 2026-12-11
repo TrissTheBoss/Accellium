@@ -11,6 +11,7 @@ import time
 COMPARISONS = {
     'perlin': Path(__file__).with_name('terrain-jvm-compare.py'),
     'stack': Path(__file__).with_name('terrain-stack-compare.py'),
+    'normal': Path(__file__).with_name('terrain-stack-compare.py'),
 }
 SEEDS = (0, -1, -(2**63), 2**63 - 1)
 ORIGINS = ((0, 0), (-17, -33), (-30_000_000, 29_999_000),
@@ -54,6 +55,8 @@ def main():
                             '--warmups', str(args.warmups), '--repeats', str(args.repeats),
                             '--timeout', str(args.timeout),
                         ]
+                        if args.workload == 'normal':
+                            command.extend(('--workload', 'normal'))
                         try:
                             process = subprocess.run(command, capture_output=True, text=True,
                                                      timeout=args.timeout * 3 + 10)

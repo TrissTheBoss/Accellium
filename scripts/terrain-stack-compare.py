@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a two-layer Minecraft noise stack with an isolated OpenCL kernel."""
+"""Compare Minecraft noise stacks with isolated OpenCL kernels."""
 import argparse
 import hashlib
 import importlib.util
@@ -22,32 +22,52 @@ def compare_gpu(data, args):
     import pyopencl as cl
 
     count = args.width * args.width
-    if len(data) != count * 4 + 560:
-        raise ValueError('incomplete JVM stack fixture')
+    header = count * 4
+    if args.workload == 'normal':
+        if len(data) < header + 4:
+            raise ValueError('incomplete JVM normal-noise fixture')
+        layers = int.from_bytes(data[header:header + 4], 'little')
+        if not 1 <= layers <= 32 or len(data) != header + 4 + layers * 292:
+            raise ValueError('invalid JVM normal-noise layers')
+        header += 4
+        stride = 292
+    else:
+        layers = 2
+        stride = 280
+        if len(data) != header + layers * stride:
+            raise ValueError('incomplete JVM stack fixture')
     expected = np.frombuffer(data, dtype='<u4', count=count)
-    permutation = np.empty(512, dtype=np.uint8)
-    offsets = np.empty(6, dtype='<f8')
-    for layer in range(2):
-        start = count * 4 + layer * 280
+    permutation = np.empty(layers * 256, dtype=np.uint8)
+    offsets = np.empty(layers * 3, dtype='<f8')
+    frequencies = np.empty(layers, dtype='<f8')
+    amplitudes = np.empty(layers, dtype='<f4')
+    for layer in range(layers):
+        start = header + layer * stride
         permutation[layer * 256:(layer + 1) * 256] = np.frombuffer(
             data, dtype=np.uint8, count=256, offset=start)
         offsets[layer * 3:(layer + 1) * 3] = np.frombuffer(
             data, dtype='<f8', count=3, offset=start + 256)
+        if args.workload == 'normal':
+            frequencies[layer] = np.frombuffer(data, dtype='<f8', count=1, offset=start + 280)[0]
+            amplitudes[layer] = np.frombuffer(data, dtype='<f4', count=1, offset=start + 288)[0]
     devices = terrain.gpu_devices(cl)
     if not 0 <= args.device < len(devices):
         raise ValueError(f'GPU index {args.device} unavailable')
     device = devices[args.device]
     budget = min(16 * 2**20, device.max_mem_alloc_size, device.global_mem_size // 4)
-    if count * 4 + 560 > budget:
+    if count * 4 + layers * 292 > budget:
         raise ValueError(f'fixture exceeds GPU buffer budget of {budget} bytes')
     if not device.endian_little or not device.double_fp_config:
         raise ValueError('the kernel requires little-endian OpenCL float64 support')
     context = cl.Context([device])
     queue = cl.CommandQueue(context)
     program = cl.Program(context, terrain.KERNEL.read_text(encoding='utf-8')).build()
-    kernel = program.perlin_stack
+    kernel = program.perlin_normal if args.workload == 'normal' else program.perlin_stack
     perm_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, permutation.nbytes)
     offset_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, offsets.nbytes)
+    if args.workload == 'normal':
+        frequency_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, frequencies.nbytes)
+        amplitude_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, amplitudes.nbytes)
     output = np.empty(count, dtype='<u4')
     target = cl.Buffer(context, cl.mem_flags.WRITE_ONLY, output.nbytes)
     timings = []
@@ -55,9 +75,17 @@ def compare_gpu(data, args):
         start = time.perf_counter_ns()
         cl.enqueue_copy(queue, perm_buffer, permutation, is_blocking=False)
         cl.enqueue_copy(queue, offset_buffer, offsets, is_blocking=False)
-        kernel(queue, (count,), None, np.uint32(args.width), np.int32(args.x),
-               np.int32(args.z), np.float64(args.y), np.float64(args.scale),
-               offset_buffer, perm_buffer, target)
+        if args.workload == 'normal':
+            cl.enqueue_copy(queue, frequency_buffer, frequencies, is_blocking=False)
+            cl.enqueue_copy(queue, amplitude_buffer, amplitudes, is_blocking=False)
+            kernel(queue, (count,), None, np.uint32(args.width), np.int32(args.x),
+                   np.int32(args.z), np.float64(args.y), np.float64(args.scale),
+                   np.uint32(layers), offset_buffer, perm_buffer, frequency_buffer,
+                   amplitude_buffer, target)
+        else:
+            kernel(queue, (count,), None, np.uint32(args.width), np.int32(args.x),
+                   np.int32(args.z), np.float64(args.y), np.float64(args.scale),
+                   offset_buffer, perm_buffer, target)
         cl.enqueue_copy(queue, output, target, is_blocking=True)
         elapsed = time.perf_counter_ns() - start
         mismatches = int(np.count_nonzero(output != expected))
@@ -72,6 +100,7 @@ def compare_gpu(data, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--classpath', required=True)
+    parser.add_argument('--workload', choices=('stack', 'normal'), default='stack')
     parser.add_argument('--java', default='java')
     parser.add_argument('--device', type=int)
     parser.add_argument('--require-opencl', action='store_true')
@@ -94,21 +123,29 @@ def main():
             or not math.isfinite(args.scale) or not 0 < args.scale <= 16):
         parser.error('invalid timeout, y coordinate or scale')
     if args.worker:
-        data = sys.stdin.buffer.read(args.width * args.width * 4 + 561)
+        data = sys.stdin.buffer.read(args.width * args.width * 4 + 4 + 32 * 292 + 1)
         print(json.dumps(compare_gpu(data, args)))
         return 0
     try:
         fixture = subprocess.run(
-            [args.java, '-cp', args.classpath, 'TerrainStackFixture', str(args.seed),
+            [args.java, '-cp', args.classpath,
+             'TerrainNormalFixture' if args.workload == 'normal' else 'TerrainStackFixture', str(args.seed),
              str(args.width), str(args.x), str(args.z), str(args.warmups), str(args.repeats),
              str(args.y), str(args.scale)], capture_output=True, timeout=args.timeout, check=True)
         count = args.width * args.width
-        if len(fixture.stdout) != count * 4 + 560:
+        if args.workload == 'normal':
+            header = count * 4
+            if len(fixture.stdout) < header + 4:
+                raise ValueError('incomplete JVM normal-noise fixture')
+            layers = int.from_bytes(fixture.stdout[header:header + 4], 'little')
+            if not 1 <= layers <= 32 or len(fixture.stdout) != header + 4 + layers * 292:
+                raise ValueError('invalid JVM normal-noise layers')
+        elif len(fixture.stdout) != count * 4 + 560:
             raise ValueError('incomplete JVM stack fixture')
         jvm_timings = json.loads(fixture.stderr.decode('utf-8').splitlines()[-1])
         if len(jvm_timings) != args.repeats:
             raise ValueError('unexpected JVM timing count')
-        report = dict(backend='jvm', seed=args.seed, width=args.width, x=args.x, y=args.y,
+        report = dict(workload=args.workload, backend='jvm', seed=args.seed, width=args.width, x=args.x, y=args.y,
                       z=args.z, scale=args.scale, warmups=args.warmups, repeats=args.repeats,
                       jvm_elapsed_ns=jvm_timings,
                       jvm_sha256=hashlib.sha256(fixture.stdout[:count * 4]).hexdigest())

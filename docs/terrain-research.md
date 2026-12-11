@@ -195,3 +195,35 @@ python scripts/terrain-matrix.py --classpath $classpath --workload stack --devic
 This fixture and its matrix have not been run yet. The two-layer stack is a
 controlled sample of the pinned stack API. Minecraft's normal noise setup,
 other noise types and density-function graph remain outside this fixture.
+
+## Normal-noise fixture
+
+`TerrainNormalFixture.java` constructs the pinned JVM implementation with
+`NormalNoise.createParity(-3, 1.0, 1.0, 1.0)` and the selected random seed.
+It extracts each Perlin layer's permutation, offsets, frequency and amplitude
+from the resulting stack. The fixture rejects unsupported layer types and
+more than 32 layers. This research-only extraction uses reflection against
+the pinned Minecraft classes.
+
+The `normal` workload in `terrain-stack-compare.py` uploads these parameters
+to the `perlin_normal` OpenCL kernel. The kernel evaluates the layers and
+accumulates their float results in stack order. Every GPU output is compared
+bit for bit against the JVM fixture. Device errors, timeouts and mismatches
+produce a JVM fallback report. The timings include GPU parameter uploads,
+dispatch and readback. The JVM timing includes coordinate generation and
+normal-noise evaluation. Sampler construction and GPU context setup are
+outside both intervals.
+
+Compile the fixture with the classpath constructed above and select the new
+workload:
+
+```powershell
+javac -cp $dependencies -d $classes scripts/TerrainNormalFixture.java
+python scripts/terrain-stack-compare.py --classpath $classpath --workload normal --device 0 --require-opencl
+python scripts/terrain-matrix.py --classpath $classpath --workload normal --device 0 > terrain-normal-matrix.json
+```
+
+This code and the preceding full-coordinate and stack additions have not
+been run in this implementation pass. The fixture uses one explicit normal
+noise configuration. Other parameter sets, legacy generation, density-function
+graphs and server integration require further work.
