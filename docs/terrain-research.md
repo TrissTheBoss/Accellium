@@ -227,3 +227,26 @@ This code and the preceding full-coordinate and stack additions have not
 been run in this implementation pass. The fixture uses one explicit normal
 noise configuration. Other parameter sets, legacy generation, density-function
 graphs and server integration require further work.
+
+## Density-function checkpoint
+
+The `density` workload constructs and compiles one Minecraft density graph
+that squares a normal-noise sampler. It evaluates integer block coordinates
+through the JVM density sampler. The GPU path scales the same coordinates,
+evaluates the exported normal-noise layers and squares the result. The
+existing comparison runner checks every output against the JVM and reports a
+fallback if the GPU worker fails or returns a mismatch.
+
+After compiling `TerrainNormalFixture.java`, the checkpoint can be run with:
+
+```powershell
+python scripts/terrain-stack-compare.py --classpath $classpath --workload density --y -4 --device 0 --require-opencl
+python scripts/terrain-matrix.py --classpath $classpath --workload density --device 0 > terrain-density-matrix.json
+```
+
+This is one deliberately small graph. Other density operations, data-driven
+world-generation settings and dimension-specific graphs are outside its
+scope. The density fixture and the previous new workloads have not yet been
+run. The next verification pass should compile the fixtures, run each
+workload on the available GPU, exercise fallback, and retain the matrix
+reports before expanding coverage.

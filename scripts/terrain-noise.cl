@@ -160,17 +160,18 @@ __kernel void perlin_stack(uint width, int origin_x, int origin_z, double origin
 __kernel void perlin_normal(uint width, int origin_x, int origin_z, double origin_y, double scale,
                             uint layer_count, __global const double *offsets,
                             __global const uchar *permutations, __global const double *frequencies,
-                            __global const float *amplitudes, __global float *output) {
+                            __global const float *amplitudes, uint density, __global float *output) {
     size_t i = get_global_id(0);
     double x = ((double)origin_x + (double)(i % width)) * scale;
     double z = ((double)origin_z + (double)(i / width)) * scale;
     float sum = 0.0f;
+    double y = density ? origin_y * scale : origin_y;
     for (uint layer = 0; layer < layer_count; ++layer) {
         double frequency = frequencies[layer];
-        float value = perlin_at(x * frequency, origin_y * frequency, z * frequency,
+        float value = perlin_at(x * frequency, y * frequency, z * frequency,
                                 offsets + 3 * layer, permutations + 256 * layer);
         sum += amplitudes[layer] * value;
     }
-    output[i] = sum;
+    output[i] = density ? sum * sum : sum;
 }
 #endif

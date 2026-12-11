@@ -23,7 +23,7 @@ def compare_gpu(data, args):
 
     count = args.width * args.width
     header = count * 4
-    if args.workload == 'normal':
+    if args.workload in ('normal', 'density'):
         if len(data) < header + 4:
             raise ValueError('incomplete JVM normal-noise fixture')
         layers = int.from_bytes(data[header:header + 4], 'little')
@@ -47,7 +47,7 @@ def compare_gpu(data, args):
             data, dtype=np.uint8, count=256, offset=start)
         offsets[layer * 3:(layer + 1) * 3] = np.frombuffer(
             data, dtype='<f8', count=3, offset=start + 256)
-        if args.workload == 'normal':
+        if args.workload in ('normal', 'density'):
             frequencies[layer] = np.frombuffer(data, dtype='<f8', count=1, offset=start + 280)[0]
             amplitudes[layer] = np.frombuffer(data, dtype='<f4', count=1, offset=start + 288)[0]
     devices = terrain.gpu_devices(cl)
@@ -62,10 +62,10 @@ def compare_gpu(data, args):
     context = cl.Context([device])
     queue = cl.CommandQueue(context)
     program = cl.Program(context, terrain.KERNEL.read_text(encoding='utf-8')).build()
-    kernel = program.perlin_normal if args.workload == 'normal' else program.perlin_stack
+    kernel = program.perlin_normal if args.workload in ('normal', 'density') else program.perlin_stack
     perm_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, permutation.nbytes)
     offset_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, offsets.nbytes)
-    if args.workload == 'normal':
+    if args.workload in ('normal', 'density'):
         frequency_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, frequencies.nbytes)
         amplitude_buffer = cl.Buffer(context, cl.mem_flags.READ_ONLY, amplitudes.nbytes)
     output = np.empty(count, dtype='<u4')
@@ -75,13 +75,13 @@ def compare_gpu(data, args):
         start = time.perf_counter_ns()
         cl.enqueue_copy(queue, perm_buffer, permutation, is_blocking=False)
         cl.enqueue_copy(queue, offset_buffer, offsets, is_blocking=False)
-        if args.workload == 'normal':
+        if args.workload in ('normal', 'density'):
             cl.enqueue_copy(queue, frequency_buffer, frequencies, is_blocking=False)
             cl.enqueue_copy(queue, amplitude_buffer, amplitudes, is_blocking=False)
             kernel(queue, (count,), None, np.uint32(args.width), np.int32(args.x),
                    np.int32(args.z), np.float64(args.y), np.float64(args.scale),
                    np.uint32(layers), offset_buffer, perm_buffer, frequency_buffer,
-                   amplitude_buffer, target)
+                   amplitude_buffer, np.uint32(args.workload == 'density'), target)
         else:
             kernel(queue, (count,), None, np.uint32(args.width), np.int32(args.x),
                    np.int32(args.z), np.float64(args.y), np.float64(args.scale),
@@ -100,7 +100,7 @@ def compare_gpu(data, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--classpath', required=True)
-    parser.add_argument('--workload', choices=('stack', 'normal'), default='stack')
+    parser.add_argument('--workload', choices=('stack', 'normal', 'density'), default='stack')
     parser.add_argument('--java', default='java')
     parser.add_argument('--device', type=int)
     parser.add_argument('--require-opencl', action='store_true')
@@ -122,18 +122,22 @@ def main():
     if (not 1 <= args.timeout <= 600 or not math.isfinite(args.y) or abs(args.y) > 30000000
             or not math.isfinite(args.scale) or not 0 < args.scale <= 16):
         parser.error('invalid timeout, y coordinate or scale')
+    if args.workload == 'density' and (not args.y.is_integer() or
+            args.x + args.width - 1 > 2147483647 or args.z + args.width - 1 > 2147483647):
+        parser.error('density workload requires integral y and valid integer block positions')
     if args.worker:
         data = sys.stdin.buffer.read(args.width * args.width * 4 + 4 + 32 * 292 + 1)
         print(json.dumps(compare_gpu(data, args)))
         return 0
     try:
+        fixture_args = (['density'] if args.workload == 'density' else [])
         fixture = subprocess.run(
             [args.java, '-cp', args.classpath,
-             'TerrainNormalFixture' if args.workload == 'normal' else 'TerrainStackFixture', str(args.seed),
+             'TerrainNormalFixture' if args.workload in ('normal', 'density') else 'TerrainStackFixture', str(args.seed),
              str(args.width), str(args.x), str(args.z), str(args.warmups), str(args.repeats),
-             str(args.y), str(args.scale)], capture_output=True, timeout=args.timeout, check=True)
+             str(args.y), str(args.scale), *fixture_args], capture_output=True, timeout=args.timeout, check=True)
         count = args.width * args.width
-        if args.workload == 'normal':
+        if args.workload in ('normal', 'density'):
             header = count * 4
             if len(fixture.stdout) < header + 4:
                 raise ValueError('incomplete JVM normal-noise fixture')

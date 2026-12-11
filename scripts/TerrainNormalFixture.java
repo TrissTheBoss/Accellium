@@ -3,7 +3,14 @@ import java.io.BufferedOutputStream;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunctionCompiler;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
+import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.synth.GradientNoise;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NoiseStack;
@@ -18,7 +25,7 @@ public final class TerrainNormalFixture {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 8) {
+        if (args.length != 8 && args.length != 9) {
             throw new IllegalArgumentException("Expected seed, width, x, z, warmups, repeats, y and scale");
         }
         long seed = Long.parseLong(args[0]);
@@ -35,7 +42,35 @@ public final class TerrainNormalFixture {
             throw new IllegalArgumentException("Invalid fixture parameters");
         }
 
-        Noise noise = NormalNoise.createParity(-3, 1.0, 1.0, 1.0).create(RandomSource.create(seed));
+        boolean density = args.length == 9 && args[8].equals("density");
+        if (args.length == 9 && !density) {
+            throw new IllegalArgumentException("Unknown fixture mode");
+        }
+        if (density && (originY != Math.rint(originY)
+                || (long) originX + width - 1 > Integer.MAX_VALUE
+                || (long) originZ + width - 1 > Integer.MAX_VALUE)) {
+            throw new IllegalArgumentException("Density coordinates must fit integer block positions");
+        }
+
+        NormalNoise parameters = NormalNoise.createParity(-3, 1.0, 1.0, 1.0);
+        Noise noise = parameters.create(RandomSource.create(seed));
+        DensitySampler sampler = null;
+        if (density) {
+            DensityFunction function = DensityFunctions.square(
+                    DensityFunctions.noise(Holder.direct(parameters), scale, scale));
+            DensityFunction.CompileContext context = new DensityFunction.CompileContext() {
+                public Noise createNoiseSampler(Holder<NormalNoise> holder) {
+                    return noise;
+                }
+                public RandomSource createRandom(Identifier id) {
+                    return RandomSource.create(seed);
+                }
+                public RandomSource createEndIslandRandom() {
+                    return RandomSource.create(seed);
+                }
+            };
+            sampler = new DensityFunctionCompiler(context).getSampler(function);
+        }
         if (!(noise instanceof NoiseStack stack)) {
             throw new IllegalStateException("Normal noise did not produce a noise stack");
         }
@@ -56,7 +91,10 @@ public final class TerrainNormalFixture {
                 for (int column = 0; column < width; column++) {
                     double x = ((double) originX + column) * scale;
                     double z = ((double) originZ + row) * scale;
-                    results[row * width + column] = noise.get(x, originY, z);
+                    results[row * width + column] = density
+                            ? sampler.sampleValue(SamplerContext.EMPTY_UNCACHED,
+                                    originX + column, (int) originY, originZ + row)
+                            : noise.get(x, originY, z);
                 }
             }
             long duration = System.nanoTime() - start;
@@ -74,15 +112,15 @@ public final class TerrainNormalFixture {
             if (!(layer.noise() instanceof PerlinNoise)) {
                 throw new IllegalStateException("Unsupported normal noise layer");
             }
-            Object sampler = layer.noise();
-            byte[] permutation = (byte[]) perms.get(sampler);
+            Object layerNoise = layer.noise();
+            byte[] permutation = (byte[]) perms.get(layerNoise);
             if (permutation.length != 256) {
                 throw new IllegalStateException("Unexpected permutation length");
             }
             data.put(permutation);
-            data.putDouble(offsetX.getDouble(sampler));
-            data.putDouble(offsetY.getDouble(sampler));
-            data.putDouble(offsetZ.getDouble(sampler));
+            data.putDouble(offsetX.getDouble(layerNoise));
+            data.putDouble(offsetY.getDouble(layerNoise));
+            data.putDouble(offsetZ.getDouble(layerNoise));
             data.putDouble(layer.frequency());
             data.putFloat(layer.amplitude());
         }
