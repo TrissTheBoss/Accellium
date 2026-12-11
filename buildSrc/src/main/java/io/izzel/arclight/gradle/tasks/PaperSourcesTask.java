@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,7 +53,7 @@ public abstract class PaperSourcesTask extends DefaultTask {
     private record Group(List<String> roots, List<String> exclude) { }
     private record Manifest(String commit, Map<String, Group> groups) { }
     private record Content(String hash, boolean executable) { }
-    private record SourcePatch(Path file, String path, FileHeader header) { }
+    private record SourcePatch(Path file, String path, FileHeader header, String text) { }
     @FunctionalInterface private interface Work { void run(Path directory) throws Exception; }
 
     private static Repository open(Path directory) throws Exception {
@@ -122,7 +123,17 @@ public abstract class PaperSourcesTask extends DefaultTask {
     }
 
     private static void executable(Path path, boolean value) {
-        if (!path.toFile().setExecutable(value, false)) throw new GradleException("Cannot set source permissions: " + path);
+        if (supportsExecutableMode(path) && !path.toFile().setExecutable(value, false)) {
+            throw new GradleException("Cannot set source permissions: " + path);
+        }
+    }
+
+    private static boolean supportsExecutableMode(Path path) {
+        return Files.getFileAttributeView(path, PosixFileAttributeView.class) != null;
+    }
+
+    private static boolean isExecutable(Path path) {
+        return supportsExecutableMode(path) && Files.isExecutable(path);
     }
 
     private static Map<String, Content> snapshot(Path directory, Group group) throws Exception {
@@ -134,7 +145,7 @@ public abstract class PaperSourcesTask extends DefaultTask {
                 if (Files.isSymbolicLink(path)) throw new GradleException("Source symlink: " + path);
                 if (!Files.isRegularFile(path)) continue;
                 allowed(name, group);
-                result.put(name, new Content(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path))), Files.isExecutable(path)));
+                result.put(name, new Content(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path))), isExecutable(path)));
             }
         }
         return result;
@@ -150,8 +161,11 @@ public abstract class PaperSourcesTask extends DefaultTask {
                 String name = directory.relativize(file).toString().replace(File.separatorChar, '/');
                 name = name.substring(0, name.length() - 6);
                 allowed(name, group);
+                // Git for Windows can check out LF patches with CRLF line endings.
+                String text = Files.readString(file).replace("\r\n", "\n");
+                byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
                 Patch parsed = new Patch();
-                try (var in = Files.newInputStream(file)) { parsed.parse(in); }
+                parsed.parse(bytes, 0, bytes.length);
                 if (!parsed.getErrors().isEmpty() || parsed.getFiles().size() != 1) throw new GradleException("Invalid single-file patch: " + file);
                 FileHeader header = parsed.getFiles().getFirst();
                 for (String target : List.of(header.getOldPath(), header.getNewPath())) {
@@ -161,7 +175,7 @@ public abstract class PaperSourcesTask extends DefaultTask {
                 for (FileMode mode : new FileMode[] {header.getOldMode(), header.getNewMode()}) {
                     if (mode != null && !mode.equals(FileMode.MISSING) && !mode.equals(FileMode.REGULAR_FILE) && !mode.equals(FileMode.EXECUTABLE_FILE)) throw new GradleException("Unsupported patch mode: " + file);
                 }
-                result.add(new SourcePatch(file, name, header));
+                result.add(new SourcePatch(file, name, header, text));
             }
         }
         return result;
@@ -177,7 +191,7 @@ public abstract class PaperSourcesTask extends DefaultTask {
             Path content = tmp.resolve("content");
             Files.write(content, add ? new byte[0] : Files.readAllBytes(target));
             if (!patch.header.getHunks().isEmpty()) {
-                String raw = Files.readString(patch.file);
+                String raw = patch.text;
                 int begin = raw.indexOf("--- ");
                 if (begin < 0) throw new GradleException("Missing unified headers: " + patch.file);
                 Path normalized = tmp.resolve("change.patch");
@@ -189,7 +203,7 @@ public abstract class PaperSourcesTask extends DefaultTask {
             }
             if (delete) Files.delete(target);
             else {
-                boolean mode = (patch.header.getNewMode() == null || patch.header.getNewMode().equals(FileMode.MISSING)) ? (!add && Files.isExecutable(target)) : patch.header.getNewMode().equals(FileMode.EXECUTABLE_FILE);
+                boolean mode = (patch.header.getNewMode() == null || patch.header.getNewMode().equals(FileMode.MISSING)) ? (!add && isExecutable(target)) : patch.header.getNewMode().equals(FileMode.EXECUTABLE_FILE);
                 Files.createDirectories(target.getParent());
                 Files.copy(content, target, StandardCopyOption.REPLACE_EXISTING);
                 executable(target, mode);
@@ -242,6 +256,9 @@ public abstract class PaperSourcesTask extends DefaultTask {
     }
 
     private void rebuild(Repository upstream, Manifest manifest, Group group, Path directory, Path work) throws Exception {
+        if (!supportsExecutableMode(work) || !supportsExecutableMode(directory)) {
+            throw new GradleException("Rebuilding Paper patches requires a filesystem with POSIX executable permissions");
+        }
         Map<String, Content> edited = snapshot(work, group);
         temporary(directory.getParent(), tmp -> {
             Path baseline = tmp.resolve("baseline");
