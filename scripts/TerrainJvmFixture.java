@@ -45,8 +45,8 @@ public final class TerrainJvmFixture extends PerlinNoise {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 6) {
-            throw new IllegalArgumentException("Expected seed, width, x origin, z origin, warmups and repeats");
+        if (args.length != 8) {
+            throw new IllegalArgumentException("Expected seed, width, x origin, z origin, warmups, repeats, y and scale");
         }
         long seed = Long.parseLong(args[0]);
         int width = Integer.parseInt(args[1]);
@@ -54,6 +54,12 @@ public final class TerrainJvmFixture extends PerlinNoise {
         int originZ = Integer.parseInt(args[3]);
         int warmups = Integer.parseInt(args[4]);
         int repeats = Integer.parseInt(args[5]);
+        double originY = Double.parseDouble(args[6]);
+        double scale = Double.parseDouble(args[7]);
+        if (!Double.isFinite(originY) || Math.abs(originY) > 30000000.0
+                || !Double.isFinite(scale) || scale <= 0.0 || scale > 16.0) {
+            throw new IllegalArgumentException("Invalid y coordinate or scale");
+        }
         if (warmups < 1 || warmups > 50 || repeats < 1 || repeats > 50) {
             throw new IllegalArgumentException("Warmups and repeats must be between 1 and 50");
         }
@@ -61,13 +67,13 @@ public final class TerrainJvmFixture extends PerlinNoise {
             throw new IllegalArgumentException("Width must be between 1 and 512");
         }
         int count = width * width;
-        ByteBuffer data = ByteBuffer.allocate(count * 36 + 256).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer data = ByteBuffer.allocate(count * 36 + 280).order(ByteOrder.LITTLE_ENDIAN);
         TerrainJvmFixture noise = new TerrainJvmFixture(seed);
         for (int row = 0; row < width; row++) {
             for (int column = 0; column < width; column++) {
-                double x = ((double) originX + column) / 16.0;
-                double z = ((double) originZ + row) / 16.0;
-                noise.sample(data, row * width + column, count, x, -4.125, z);
+                double x = ((double) originX + column) * scale;
+                double z = ((double) originZ + row) * scale;
+                noise.sample(data, row * width + column, count, x, originY, z);
             }
         }
         float[] results = new float[count];
@@ -76,9 +82,9 @@ public final class TerrainJvmFixture extends PerlinNoise {
             long start = System.nanoTime();
             for (int row = 0; row < width; row++) {
                 for (int column = 0; column < width; column++) {
-                    double x = ((double) originX + column) / 16.0;
-                    double z = ((double) originZ + row) / 16.0;
-                    results[row * width + column] = noise.get(x, -4.125, z);
+                    double x = ((double) originX + column) * scale;
+                    double z = ((double) originZ + row) * scale;
+                    results[row * width + column] = noise.get(x, originY, z);
                 }
             }
             long duration = System.nanoTime() - start;
@@ -94,6 +100,9 @@ public final class TerrainJvmFixture extends PerlinNoise {
         System.err.println(java.util.Arrays.toString(elapsed));
         data.position(count * 36);
         data.put(noise.perms);
+        data.putDouble(noise.offsetX);
+        data.putDouble(noise.offsetY);
+        data.putDouble(noise.offsetZ);
         try (BufferedOutputStream output = new BufferedOutputStream(System.out)) {
             output.write(data.array());
         }

@@ -54,11 +54,8 @@ __constant char gradient_directions[16][3] = {
     {1, 1, 0}, {0, -1, 1}, {-1, 1, 0}, {0, -1, -1}
 };
 
-float perlin_gradient_sample(__global const uint *input, size_t i, size_t n, uint packed) {
-    float x = as_float(input[i]);
-    float y = as_float(input[n + i]);
-    float z = as_float(input[2 * n + i]);
-    float fade_y = fade(as_float(input[3 * n + i]));
+float perlin_gradient_sample(float x, float y, float z, float fade_y, uint packed) {
+    fade_y = fade(fade_y);
     float corners[8];
     for (uint corner = 0; corner < 8; ++corner) {
         uint index = (packed >> (4 * corner)) & 15u;
@@ -80,7 +77,8 @@ float perlin_gradient_sample(__global const uint *input, size_t i, size_t n, uin
 __kernel void perlin_gradients(__global const uint *input, __global float *output) {
     size_t i = get_global_id(0);
     size_t n = get_global_size(0);
-    output[i] = perlin_gradient_sample(input, i, n, input[4 * n + i]);
+    output[i] = perlin_gradient_sample(as_float(input[i]), as_float(input[n + i]),
+        as_float(input[2 * n + i]), as_float(input[3 * n + i]), input[4 * n + i]);
 }
 
 __kernel void perlin_seeded(__global const uint *input, __global const uchar *permutation,
@@ -100,5 +98,42 @@ __kernel void perlin_seeded(__global const uint *input, __global const uchar *pe
         uint gradient = permutation[(second + z) & 255u] & 15u;
         packed |= gradient << (4 * corner);
     }
-    output[i] = perlin_gradient_sample(input, i, n, packed);
+    output[i] = perlin_gradient_sample(as_float(input[i]), as_float(input[n + i]),
+        as_float(input[2 * n + i]), as_float(input[3 * n + i]), packed);
 }
+#ifdef cl_khr_fp64
+#pragma OPENCL EXTENSION cl_khr_fp64 : enable
+
+double minecraft_wrap(double value) {
+    const double half_round_off = 0x1.fffffffffffffp23;
+    if (value >= -half_round_off && value < half_round_off) {
+        return value;
+    }
+    return value - floor(value / 33554432.0 + 0.5) * 33554432.0;
+}
+
+__kernel void perlin_coordinates(uint width, int origin_x, int origin_z, double origin_y, double scale,
+                                 __global const double *offsets,
+                                 __global const uchar *permutation, __global float *output) {
+    size_t i = get_global_id(0);
+    double x = minecraft_wrap(((double)origin_x + (double)(i % width)) * scale) + offsets[0];
+    double y = minecraft_wrap(origin_y) + offsets[1];
+    double z = minecraft_wrap(((double)origin_z + (double)(i / width)) * scale) + offsets[2];
+    int cell_x = (int)floor(x);
+    int cell_y = (int)floor(y);
+    int cell_z = (int)floor(z);
+    uint packed = 0;
+    for (uint corner = 0; corner < 8; ++corner) {
+        uint px = ((uint)cell_x + (corner & 1u)) & 255u;
+        uint py = ((uint)cell_y + ((corner >> 1) & 1u)) & 255u;
+        uint pz = ((uint)cell_z + ((corner >> 2) & 1u)) & 255u;
+        uint first = permutation[px];
+        uint second = permutation[(first + py) & 255u];
+        packed |= ((uint)permutation[(second + pz) & 255u] & 15u) << (4 * corner);
+    }
+    float fx = (float)(x - (double)cell_x);
+    float fy = (float)(y - (double)cell_y);
+    float fz = (float)(z - (double)cell_z);
+    output[i] = perlin_gradient_sample(fx, fy, fz, fy, packed);
+}
+#endif

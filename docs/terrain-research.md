@@ -140,3 +140,34 @@ and one measured run and matched the reference. These checks establish that
 both modes execute and report samples. A reproducible performance study
 still needs repeated trials, appropriate warmup, and comparable preparation
 costs.
+
+## Full-coordinate research path
+
+The comparison includes an experimental OpenCL kernel that receives the
+seeded JVM permutation and offsets, then computes coordinate wrapping,
+lattice positions, gradients and interpolation on the device. It requires
+OpenCL double precision. The timed interval includes the permutation and
+offset uploads, kernel dispatch and readback. The JVM interval includes
+coordinate generation and `PerlinNoise.get`. Context creation and sampler
+construction are excluded from both intervals.
+
+The `--y` and `--scale` options select the vertical position and horizontal
+coordinate scale. When the GPU worker fails, times out or returns a mismatch,
+the comparison retries the diagnostic on the JVM reference and records an
+`opencl_fallback` reason. Add `--require-opencl` to return a failing exit
+status on fallback. No world data is changed by this tool.
+
+`terrain-matrix.py` prepares a bounded set of seeds, positions, heights
+and scales for one or more GPU indexes. It records individual reports and
+failures in JSON and exits unsuccessfully if a case fails. For example, after
+compiling the JVM fixture and constructing the classpath shown above:
+
+```powershell
+python scripts/terrain-matrix.py --classpath $classpath --device 0 > terrain-matrix.json
+```
+
+The full-coordinate kernel, its timing path, the fallback and the matrix
+runner were added without executing the new checks. Multi-octave normal noise,
+the density-function pipeline and server-side recovery remain to be
+implemented. Existing single-noise parity results above apply to the earlier
+kernel and do not establish parity for the new path.
