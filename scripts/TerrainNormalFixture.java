@@ -1,10 +1,16 @@
 /* Research fixture using locally supplied Minecraft server classes. */
 import java.io.BufferedOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunctionCompiler;
@@ -25,7 +31,7 @@ public final class TerrainNormalFixture {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 8 && args.length != 9) {
+        if (args.length != 8 && args.length != 10) {
             throw new IllegalArgumentException("Expected seed, width, x, z, warmups, repeats, y and scale");
         }
         long seed = Long.parseLong(args[0]);
@@ -42,8 +48,8 @@ public final class TerrainNormalFixture {
             throw new IllegalArgumentException("Invalid fixture parameters");
         }
 
-        boolean density = args.length == 9 && args[8].equals("density");
-        if (args.length == 9 && !density) {
+        boolean density = args.length == 10 && args[8].equals("density");
+        if (args.length == 10 && !density) {
             throw new IllegalArgumentException("Unknown fixture mode");
         }
         if (density && (originY != Math.rint(originY)
@@ -56,6 +62,8 @@ public final class TerrainNormalFixture {
         Noise noise = parameters.create(RandomSource.create(seed));
         DensitySampler sampler = null;
         if (density) {
+            SharedConstants.tryDetectVersion();
+            Bootstrap.bootStrap();
             DensityFunction function = DensityFunctions.square(
                     DensityFunctions.noise(Holder.direct(parameters), scale, scale));
             DensityFunction.CompileContext context = new DensityFunction.CompileContext() {
@@ -74,10 +82,14 @@ public final class TerrainNormalFixture {
         if (!(noise instanceof NoiseStack stack)) {
             throw new IllegalStateException("Normal noise did not produce a noise stack");
         }
-        NoiseStack.Layer[] layers = (NoiseStack.Layer[]) field(NoiseStack.class, "layers").get(stack);
+        Object[] layers = (Object[]) field(NoiseStack.class, "layers").get(stack);
         if (layers.length < 1 || layers.length > 32) {
             throw new IllegalStateException("Unsupported noise layer count: " + layers.length);
         }
+        Class<?> layerClass = layers[0].getClass();
+        Field layerSampler = field(layerClass, "noise");
+        Field layerFrequency = field(layerClass, "frequency");
+        Field layerAmplitude = field(layerClass, "amplitude");
         Field perms = field(GradientNoise.class, "perms");
         Field offsetX = field(GradientNoise.class, "offsetX");
         Field offsetY = field(GradientNoise.class, "offsetY");
@@ -108,11 +120,11 @@ public final class TerrainNormalFixture {
             data.putFloat(result);
         }
         data.putInt(layers.length);
-        for (NoiseStack.Layer layer : layers) {
-            if (!(layer.noise() instanceof PerlinNoise)) {
+        for (Object layer : layers) {
+            Object layerNoise = layerSampler.get(layer);
+            if (!(layerNoise instanceof PerlinNoise)) {
                 throw new IllegalStateException("Unsupported normal noise layer");
             }
-            Object layerNoise = layer.noise();
             byte[] permutation = (byte[]) perms.get(layerNoise);
             if (permutation.length != 256) {
                 throw new IllegalStateException("Unexpected permutation length");
@@ -121,11 +133,14 @@ public final class TerrainNormalFixture {
             data.putDouble(offsetX.getDouble(layerNoise));
             data.putDouble(offsetY.getDouble(layerNoise));
             data.putDouble(offsetZ.getDouble(layerNoise));
-            data.putDouble(layer.frequency());
-            data.putFloat(layer.amplitude());
+            data.putDouble(layerFrequency.getDouble(layer));
+            data.putFloat(layerAmplitude.getFloat(layer));
         }
-        System.err.println(java.util.Arrays.toString(elapsed));
-        try (BufferedOutputStream output = new BufferedOutputStream(System.out)) {
+        try (java.io.PrintStream timings = new java.io.PrintStream(new FileOutputStream(FileDescriptor.err))) {
+            timings.println(java.util.Arrays.toString(elapsed));
+        }
+        try (BufferedOutputStream output = new BufferedOutputStream(
+                density ? Files.newOutputStream(Path.of(args[9])) : new FileOutputStream(FileDescriptor.out))) {
             output.write(data.array());
         }
     }

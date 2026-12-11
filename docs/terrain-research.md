@@ -166,11 +166,8 @@ compiling the JVM fixture and constructing the classpath shown above:
 python scripts/terrain-matrix.py --classpath $classpath --device 0 > terrain-matrix.json
 ```
 
-The full-coordinate kernel, its timing path, the fallback and the matrix
-runner were added without executing the new checks. Multi-octave normal noise,
-the density-function pipeline and server-side recovery remain to be
-implemented. Existing single-noise parity results above apply to the earlier
-kernel and do not establish parity for the new path.
+The results below cover selected cases for the full-coordinate kernel and
+fallback. The complete matrix and server-side recovery remain to be verified.
 
 ## Two-layer noise stack
 
@@ -192,8 +189,8 @@ python scripts/terrain-stack-compare.py --classpath $classpath --device 0 --requ
 python scripts/terrain-matrix.py --classpath $classpath --workload stack --device 0 > terrain-stack-matrix.json
 ```
 
-This fixture and its matrix have not been run yet. The two-layer stack is a
-controlled sample of the pinned stack API. Minecraft's normal noise setup,
+This two-layer stack is a controlled sample of the pinned stack API. The
+full matrix remains to be run. Minecraft's normal noise setup,
 other noise types and density-function graph remain outside this fixture.
 
 ## Normal-noise fixture
@@ -223,9 +220,7 @@ python scripts/terrain-stack-compare.py --classpath $classpath --workload normal
 python scripts/terrain-matrix.py --classpath $classpath --workload normal --device 0 > terrain-normal-matrix.json
 ```
 
-This code and the preceding full-coordinate and stack additions have not
-been run in this implementation pass. The fixture uses one explicit normal
-noise configuration. Other parameter sets, legacy generation, density-function
+The fixture uses one explicit normal noise configuration. Other parameter sets, legacy generation, density-function
 graphs and server integration require further work.
 
 ## Density-function checkpoint
@@ -246,7 +241,29 @@ python scripts/terrain-matrix.py --classpath $classpath --workload density --dev
 
 This is one deliberately small graph. Other density operations, data-driven
 world-generation settings and dimension-specific graphs are outside its
-scope. The density fixture and the previous new workloads have not yet been
-run. The next verification pass should compile the fixtures, run each
-workload on the available GPU, exercise fallback, and retain the matrix
-reports before expanding coverage.
+scope. Selected cases have been run as recorded below. Full matrix execution
+and further fallback checks remain outstanding.
+
+## GPU verification on 2026-12-11
+
+On Windows with the Radeon RX 6800 XT and AMD-APP 3652.0, the
+full-coordinate Perlin, two-layer stack, normal-noise and density workloads
+each passed an initial 32 by 32 check at seed 0. Each workload also passed
+two 32 by 32 cases at height -64 and scale 1, using seed -1 at (-17, -33)
+and seed -9223372036854775808 at (-30000000, 29999000). Every checked GPU
+sample matched its pinned JVM reference bit for bit. The additional eight
+JSON reports are retained locally in `accellium-gpu-parity-2026-12-11.zip`
+with SHA-256 `86c881d645abe1348b3845823f23557e417a71991ca4f81f4ebee6a2471f20cb`.
+
+The normal-noise comparison returned a JVM fallback with exit status 0 when
+GPU index 999 was requested. The same request with `--require-opencl`
+returned exit status 1. This covers an unavailable device. Timeout and
+deliberate mismatch recovery remain unverified.
+
+The first fixture build exposed protected access to Minecraft's stack layer,
+which was corrected using reflection. The density reference also needed game
+version and registry initialization. Bootstrap logging contaminated the
+binary stream, so the density fixture now writes its binary payload to a
+temporary file. The corrected fixtures compiled and the four initial checks
+passed. Full matrix execution, further devices, other noise configurations
+and density graphs remain outstanding.

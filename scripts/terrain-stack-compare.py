@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -130,21 +131,24 @@ def main():
         print(json.dumps(compare_gpu(data, args)))
         return 0
     try:
-        fixture_args = (['density'] if args.workload == 'density' else [])
-        fixture = subprocess.run(
-            [args.java, '-cp', args.classpath,
-             'TerrainNormalFixture' if args.workload in ('normal', 'density') else 'TerrainStackFixture', str(args.seed),
-             str(args.width), str(args.x), str(args.z), str(args.warmups), str(args.repeats),
-             str(args.y), str(args.scale), *fixture_args], capture_output=True, timeout=args.timeout, check=True)
+        with tempfile.TemporaryDirectory(prefix='accellium-density-') as directory:
+            output_path = Path(directory) / 'fixture.bin'
+            fixture_args = (['density', str(output_path)] if args.workload == 'density' else [])
+            fixture = subprocess.run(
+                [args.java, '-cp', args.classpath,
+                 'TerrainNormalFixture' if args.workload in ('normal', 'density') else 'TerrainStackFixture', str(args.seed),
+                 str(args.width), str(args.x), str(args.z), str(args.warmups), str(args.repeats),
+                 str(args.y), str(args.scale), *fixture_args], capture_output=True, timeout=args.timeout, check=True)
+            fixture_data = output_path.read_bytes() if args.workload == 'density' else fixture.stdout
         count = args.width * args.width
         if args.workload in ('normal', 'density'):
             header = count * 4
-            if len(fixture.stdout) < header + 4:
+            if len(fixture_data) < header + 4:
                 raise ValueError('incomplete JVM normal-noise fixture')
-            layers = int.from_bytes(fixture.stdout[header:header + 4], 'little')
-            if not 1 <= layers <= 32 or len(fixture.stdout) != header + 4 + layers * 292:
+            layers = int.from_bytes(fixture_data[header:header + 4], 'little')
+            if not 1 <= layers <= 32 or len(fixture_data) != header + 4 + layers * 292:
                 raise ValueError('invalid JVM normal-noise layers')
-        elif len(fixture.stdout) != count * 4 + 560:
+        elif len(fixture_data) != count * 4 + 560:
             raise ValueError('incomplete JVM stack fixture')
         jvm_timings = json.loads(fixture.stderr.decode('utf-8').splitlines()[-1])
         if len(jvm_timings) != args.repeats:
@@ -152,11 +156,11 @@ def main():
         report = dict(workload=args.workload, backend='jvm', seed=args.seed, width=args.width, x=args.x, y=args.y,
                       z=args.z, scale=args.scale, warmups=args.warmups, repeats=args.repeats,
                       jvm_elapsed_ns=jvm_timings,
-                      jvm_sha256=hashlib.sha256(fixture.stdout[:count * 4]).hexdigest())
+                      jvm_sha256=hashlib.sha256(fixture_data[:count * 4]).hexdigest())
         if args.device is not None:
             try:
                 worker = subprocess.run([sys.executable, __file__, *sys.argv[1:], '--worker'],
-                                        input=fixture.stdout, capture_output=True,
+                                        input=fixture_data, capture_output=True,
                                         timeout=args.timeout, check=True)
                 report.update(json.loads(worker.stdout))
                 report['backend'] = 'opencl'
