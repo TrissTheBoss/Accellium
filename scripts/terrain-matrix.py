@@ -8,7 +8,10 @@ import subprocess
 import sys
 import time
 
-COMPARISON = Path(__file__).with_name('terrain-jvm-compare.py')
+COMPARISONS = {
+    'perlin': Path(__file__).with_name('terrain-jvm-compare.py'),
+    'stack': Path(__file__).with_name('terrain-stack-compare.py'),
+}
 SEEDS = (0, -1, -(2**63), 2**63 - 1)
 ORIGINS = ((0, 0), (-17, -33), (-30_000_000, 29_999_000),
            (16_777_215, -16_777_216))
@@ -19,6 +22,7 @@ SCALES = (0.0625, 1.0)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--classpath', required=True)
+    parser.add_argument('--workload', choices=tuple(COMPARISONS), default='perlin')
     parser.add_argument('--java', default='java')
     parser.add_argument('--device', type=int, action='append', required=True,
                         help='OpenCL GPU index, repeat to cover multiple devices')
@@ -43,7 +47,7 @@ def main():
                     for scale in SCALES:
                         case = dict(device=device, seed=seed, x=x, y=y, z=z, scale=scale)
                         command = [
-                            sys.executable, str(COMPARISON), '--classpath', args.classpath,
+                            sys.executable, str(COMPARISONS[args.workload]), '--classpath', args.classpath,
                             '--java', args.java, '--device', str(device), '--require-opencl',
                             '--seed', str(seed), '--x', str(x), '--y', str(y), '--z', str(z),
                             '--scale', str(scale), '--width', str(args.width),
@@ -64,7 +68,7 @@ def main():
     failed = sum('error' in case or case.get('exit_code') != 0 for case in results)
     print(json.dumps(dict(schema=1, python=platform.python_version(), system=platform.system(),
                           timestamp_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-                          width=args.width, warmups=args.warmups, repeats=args.repeats,
+                          workload=args.workload, width=args.width, warmups=args.warmups, repeats=args.repeats,
                           failed_cases=failed, cases=results), indent=2))
     return int(failed != 0)
 

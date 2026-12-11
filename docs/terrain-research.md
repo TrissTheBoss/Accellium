@@ -171,3 +171,27 @@ runner were added without executing the new checks. Multi-octave normal noise,
 the density-function pipeline and server-side recovery remain to be
 implemented. Existing single-noise parity results above apply to the earlier
 kernel and do not establish parity for the new path.
+
+## Two-layer noise stack
+
+`TerrainStackFixture.java` builds a Minecraft `NoiseStack` with two seeded
+Perlin instances from one `RandomSource`. The layers use frequencies 1 and
+2 and float amplitudes 1 and 0.5. `terrain-stack-compare.py` compares the
+stack output with the OpenCL `perlin_stack` kernel, records warmed timings,
+and returns the JVM report when the GPU worker fails or returns a mismatch.
+The GPU timed interval includes uploading both permutation tables and offsets
+and reading the results. The JVM interval includes coordinate generation and
+the stack sampling call. Each GPU run is checked against the JVM output.
+
+Compile the second fixture into the same class directory and run the
+comparison using the classpath constructed above:
+
+```powershell
+javac -cp $dependencies -d $classes scripts/TerrainStackFixture.java
+python scripts/terrain-stack-compare.py --classpath $classpath --device 0 --require-opencl
+python scripts/terrain-matrix.py --classpath $classpath --workload stack --device 0 > terrain-stack-matrix.json
+```
+
+This fixture and its matrix have not been run yet. The two-layer stack is a
+controlled sample of the pinned stack API. Minecraft's normal noise setup,
+other noise types and density-function graph remain outside this fixture.

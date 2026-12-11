@@ -112,13 +112,11 @@ double minecraft_wrap(double value) {
     return value - floor(value / 33554432.0 + 0.5) * 33554432.0;
 }
 
-__kernel void perlin_coordinates(uint width, int origin_x, int origin_z, double origin_y, double scale,
-                                 __global const double *offsets,
-                                 __global const uchar *permutation, __global float *output) {
-    size_t i = get_global_id(0);
-    double x = minecraft_wrap(((double)origin_x + (double)(i % width)) * scale) + offsets[0];
-    double y = minecraft_wrap(origin_y) + offsets[1];
-    double z = minecraft_wrap(((double)origin_z + (double)(i / width)) * scale) + offsets[2];
+float perlin_at(double x, double y, double z, __global const double *offsets,
+                __global const uchar *permutation) {
+    x = minecraft_wrap(x) + offsets[0];
+    y = minecraft_wrap(y) + offsets[1];
+    z = minecraft_wrap(z) + offsets[2];
     int cell_x = (int)floor(x);
     int cell_y = (int)floor(y);
     int cell_z = (int)floor(z);
@@ -134,6 +132,28 @@ __kernel void perlin_coordinates(uint width, int origin_x, int origin_z, double 
     float fx = (float)(x - (double)cell_x);
     float fy = (float)(y - (double)cell_y);
     float fz = (float)(z - (double)cell_z);
-    output[i] = perlin_gradient_sample(fx, fy, fz, fy, packed);
+    return perlin_gradient_sample(fx, fy, fz, fy, packed);
+}
+
+__kernel void perlin_coordinates(uint width, int origin_x, int origin_z, double origin_y, double scale,
+                                 __global const double *offsets,
+                                 __global const uchar *permutation, __global float *output) {
+    size_t i = get_global_id(0);
+    double x = ((double)origin_x + (double)(i % width)) * scale;
+    double z = ((double)origin_z + (double)(i / width)) * scale;
+    output[i] = perlin_at(x, origin_y, z, offsets, permutation);
+}
+
+__kernel void perlin_stack(uint width, int origin_x, int origin_z, double origin_y, double scale,
+                           __global const double *offsets, __global const uchar *permutations,
+                           __global float *output) {
+    size_t i = get_global_id(0);
+    double x = ((double)origin_x + (double)(i % width)) * scale;
+    double z = ((double)origin_z + (double)(i / width)) * scale;
+    float sum = 0.0f;
+    sum += perlin_at(x, origin_y, z, offsets, permutations);
+    sum += 0.5f * perlin_at(x * 2.0, origin_y * 2.0, z * 2.0,
+                            offsets + 3, permutations + 256);
+    output[i] = sum;
 }
 #endif
