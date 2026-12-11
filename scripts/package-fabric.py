@@ -81,7 +81,7 @@ def stage_release(jar, directory, channel):
     ):
         shutil.copyfile(ROOT / "licenses" / notice, directory / notice)
     (directory / "release-notes.md").write_text(
-        f"Experimental Accellium {METADATA['version']} for Minecraft {METADATA['minecraft']}.\n\n"
+        f"Experimental Accellium {METADATA['codename']} {METADATA['version']} for Minecraft {METADATA['minecraft']}.\n\n"
         f"Fabric Loader {METADATA['fabric_loader']}, Fabric API {METADATA['fabric_api']}, "
         f"Java {METADATA['java']}.\n\n"
         f"Upstream Arclight commit `{METADATA['upstream_commit']}`. "

@@ -121,7 +121,7 @@ public interface AbstractBootstrap {
             }
             String buildTime = attributes.getValue("Implementation-Timestamp");
             LogManager.getLogger("Arclight").info(ArclightLocale.getInstance().get("logo"),
-                    ArclightLocale.getInstance().get("release-name." + ArclightVersion.current().getReleaseName()), version, buildTime);
+                    "Accellium Asterfall", version, buildTime);
         }
     }
 

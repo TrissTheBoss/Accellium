@@ -1,6 +1,6 @@
 # Releases
 
-Use Semantic Versioning for Accellium, independently of Minecraft's version. The first candidate is `v0.1.0-alpha.1`. Its distribution filename is `Accellium-mc26.3-fabric-0.1.0-alpha.1.jar`. Upstream internal package names, loader identity and manifests are preserved at this stage. Update `scripts/release-metadata.json` when cutting a new version or integrating a new baseline. Do not reuse a released version.
+Use Semantic Versioning for Accellium, independently of Minecraft's version. The first candidate is Asterfall, `v0.1.0-alpha.1`. Its distribution filename is `Accellium-mc26.3-fabric-0.1.0-alpha.1.jar`. Upstream internal package names, loader identity and manifests are preserved at this stage. Update `scripts/release-metadata.json` when cutting a new version or integrating a new baseline. Do not reuse a released version.
 
 Nightlies are testing builds. GitHub CI artifacts are retained for seven days. Alpha, beta and release candidates communicate increasing validation coverage. Stable requires verified compatibility, world integrity, supported platforms and release checks. The draft workflow currently accepts alpha, beta and RC versions only.
 

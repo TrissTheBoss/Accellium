@@ -1,4 +1,5 @@
 {
+  "codename": "Asterfall",
   "version": "0.1.0-alpha.1",
   "minecraft": "26.3",
   "fabric_loader": "0.20.1",

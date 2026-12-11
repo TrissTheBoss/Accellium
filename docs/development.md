@@ -18,7 +18,7 @@ Dipper's 26.1.2 releases are a separate line. Arclight directs nightly users to 
 
 ## Source checkout
 
-The owner created [the Accellium fork](https://github.com/TrissTheBoss/Accellium). A read-only GitHub comparison returned `identical` for its default branch, `CelestialSpring`, and the selected upstream commit. Use the fork as `origin` and the official Arclight repository as `upstream`.
+The owner created [the Accellium fork](https://github.com/TrissTheBoss/Accellium). The initial `CelestialSpring` branch matched the selected upstream commit. Use `main` for Accellium Asterfall and clone `CelestialSpring` when reproducing the original baseline below. Use the fork as `origin` and the official Arclight repository as `upstream`.
 
 ```powershell
 git clone --origin origin --branch CelestialSpring https://github.com/TrissTheBoss/Accellium.git Accellium-source
