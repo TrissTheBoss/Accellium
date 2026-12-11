@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.2
+
+### Fixed
+
+- The Minecraft F3 debug screen shows Accellium Asterfall as the server brand.
+
+## 0.1.0-alpha.1
+
 ### Added
 
 - Asterfall build codename in the startup banner and release metadata.

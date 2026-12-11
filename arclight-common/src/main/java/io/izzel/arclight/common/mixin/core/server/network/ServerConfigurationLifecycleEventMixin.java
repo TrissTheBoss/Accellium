@@ -17,6 +17,7 @@ import net.minecraft.server.players.PlayerList;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 import java.net.SocketAddress;
 import java.util.function.Consumer;
@@ -32,6 +33,13 @@ public abstract class ServerConfigurationLifecycleEventMixin {
     private String arclight$initialConfigurationEvent(MinecraftServer server) throws Throwable {
         new PlayerConnectionInitialConfigureEvent(((ServerConfigurationPacketListenerImplBridge) this).bridge$getConfigurationConnection()).callEvent();
         return (String) DecorationOps.callsite().invoke(server);
+    }
+
+    @ModifyArg(method = {"startConfiguration()V", "runConfiguration()V", "vanillaStart()V"},
+        require = 1, expect = 1, allow = 1, index = 0,
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/common/custom/BrandPayload;<init>(Ljava/lang/String;)V"))
+    private String accellium$clientBrand(String upstreamBrand) {
+        return "Accellium Asterfall";
     }
 
     @Decorate(method = "startNextTask()V", require = 1, expect = 1, allow = 1,
