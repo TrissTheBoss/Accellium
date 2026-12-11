@@ -1,0 +1,24 @@
+# Roadmap
+
+| Milestone | Status and exit criteria |
+| --- | --- |
+| 0. Research and baseline | Verified both source pins and two upstream Linux builds. The unmodified Windows build exposed a Paper source-preparation failure. The local fix produced a Fabric bootstrap on Windows, and its archive structure was checked. |
+| 1. Project foundation | GitHub fork cloned with upstream history and both local remotes configured. Foundation files applied to a local review branch. Local release staging and checksum verification passed. Hosted CI and GitHub draft creation are pending. |
+| 2. Initial alpha | Windows and Ubuntu under WSL 2 passed startup, isolated world creation, save and restart, clean shutdown, and basic Fabric mod and Bukkit plugin lifecycle checks. A fresh dependency download passed on Ubuntu under WSL 2. Finish reviewing distributable contents and corresponding source before preparing `v0.1.0-alpha.1`. |
+| 3. Performance baseline | Compare pinned Arclight and Accellium on identical hardware, Java, seeds, configs, warmups and workloads. Publish raw results and repeat trials. |
+| 4. CPU and memory | Fix measured bottlenecks and repeat compatibility and world-integrity checks. |
+| 5. GPU research | Evaluate OpenCL and CPU crossover, including C2ME OpenCL compatibility with Paper-derived chunk code. |
+| 6. Experimental GPU | Validate an opt-in workload on multiple devices with deterministic output and failure recovery. |
+| 7. Beta | Expand compatibility and upgrade testing, close regressions, and publish benchmarks. |
+| 8. Stable | Complete release, security and world-integrity checks and document supported configurations. |
+
+| Compatibility target | Status |
+| --- | --- |
+| Minecraft 26.3 with Fabric Loader 0.20.1 and Fabric API 0.165.2+26.3 | Experimental upstream foundation. Startup and basic Fabric mod initialization verified on Windows and Ubuntu under WSL 2. |
+| Bukkit, Spigot and Paper plugins | Basic Bukkit plugin enable and disable verified on Windows and Ubuntu under WSL 2 with one fixture. Broader Bukkit, Spigot and Paper plugin coverage pending. |
+| NeoForge and Forge | Present in upstream build. Outside initial Accellium support. |
+| Lithium, FerriteCore, Krypton, Alternate Current, ServerCore, VMP, ScalableLux, C2ME, C2ME OpenCL, Moonrise, Chunky and spark | Untested. Evaluate individual versions and combinations, including Mixin and chunk lifecycle conflicts. |
+
+Start performance work with CPU, RSS, heap, allocation, GC, TPS and tick latency measurements using idle, exploration, chunk generation and entity workloads. Add a benchmark entry point once the reference server runs. Keep worker pools bounded and preserve plugin callback ordering and world ownership.
+
+Future GPU work should start with isolated numerical workloads such as terrain noise. Transfer and scheduling costs count toward the benchmark. Keep authoritative world mutation and plugin execution on CPU. Bound VRAM and queue size, validate deterministic output across seeds, dimensions, coordinates and devices, and fall back before applying results. CPU-only startup must remain independent of GPU libraries.

@@ -1,49 +1,16 @@
-# Arclight
+# Accellium
 
-A Bukkit server implementation on common mod loaders.
+![Accellium logo](logo.png)
 
-[![Downloads count](https://img.shields.io/github/downloads/IzzelAliz/Arclight/total?style=flat-square)](https://arclight.izzel.io/)  ![License](https://img.shields.io/github/license/IzzelAliz/Arclight?style=flat-square)
+Accellium is an independent fork project based on [Arclight](https://github.com/IzzelAliz/Arclight), targeting a hybrid Minecraft Java Edition 26.3 server for Fabric mods and Bukkit, Spigot and compatible Paper plugins. Accellium has no affiliation with Arclight, Mojang, Microsoft or PaperMC.
 
-![Logo](.github/arclightlogo.jpg)
+The foundation is experimental. The Fabric bootstrap passed isolated startup, save and restart checks on Windows and Ubuntu under WSL 2, using one Fabric mod fixture and one Bukkit plugin fixture. A fresh dependency download also passed on Ubuntu under WSL 2. Broader compatibility testing is pending. Java 25 is required, and Fabric is the initial distribution target. Linux and Windows are initial verification targets. Forge and NeoForge are outside the initial support scope.
 
-## Download
+- [Development setup and upstream baseline](docs/development.md)
+- [Roadmap and compatibility](ROADMAP.md)
+- [Release procedure](docs/releasing.md)
+- [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 
-Downloads are available at [https://arclight.izzel.io](https://arclight.izzel.io).
+Validated distributions will be available on [GitHub Releases](https://github.com/TrissTheBoss/Accellium/releases). For an isolated local build and startup, follow the development guide. The initial server uses upstream configuration and startup behavior. Lower CPU and memory usage are project objectives. GPU acceleration is planned.
 
-Versions list and support status: [Discussions thread](https://github.com/IzzelAliz/Arclight/discussions/1575)
-
-## Installing
-
-* Download the jar.  
-* Launch with command `java -jar arclight.jar nogui`. 
-  * The `nogui` argument will disable the server control panel.
-
-Read our document for more information.
-
-## Support
-
-Read the [document](https://wiki.izzel.io/s/arclight-docs).  
-Something is not working? Report any problems [here](https://github.com/IzzelAliz/Arclight/issues/new/choose)!.  
-Questions and discussions [here](https://github.com/IzzelAliz/Arclight/discussions).  
-
-Discord Server: https://discord.gg/ZvTY5SC  
-QQ Group Chat: 3556966
-
-## License
-
-This project is licensed under [GPL v3](LICENSE).
-
-## Sponsor
-
-[![Akira Cloud — Minecraft server hosting](.github/akiracloud.webp)](https://portal.akiracloud.net/aff.php?aff=128)
-
-[![](.github/bisecthosting.webp)](https://bisecthosting.com/arclight)
-
-Get 25% off hosting server with promocode **arclight** at [BisectHosting](https://bisecthosting.com/arclight).
-
-[![](https://www.yourkit.com/images/yklogo.png)](https://www.yourkit.com)
-
-YourKit supports open source projects with innovative and intelligent tools for monitoring and profiling Java and .NET
-applications. YourKit is the creator of <a href="https://www.yourkit.com/java/profiler/">YourKit Java Profiler</a>,
-<a href="https://www.yourkit.com/.net/profiler/">YourKit .NET Profiler</a>,
-and <a href="https://www.yourkit.com/youmonitor/">YourKit YouMonitor</a>.
+Licensed under [GPL-3.0](LICENSE). See [NOTICE.md](NOTICE.md) for attribution and distribution requirements.

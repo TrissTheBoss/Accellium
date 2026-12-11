@@ -1,0 +1,10 @@
+{
+  "version": "0.1.0-alpha.1",
+  "minecraft": "26.3",
+  "fabric_loader": "0.20.1",
+  "fabric_api": "0.165.2+26.3",
+  "java": 25,
+  "gradle": "9.7.1",
+  "upstream_commit": "cd5daf14e09de73358321f3b9f340b2ea75dea49",
+  "paper_commit": "cd1c3b630424e7db58eeaf48d70be0c1f97d1383"
+}

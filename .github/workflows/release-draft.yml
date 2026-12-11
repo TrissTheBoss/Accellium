@@ -1,0 +1,89 @@
+name: Prepare release draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing prerelease tag at the current main commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accellium-release-draft
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'TrissTheBoss/Accellium' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify release tag and source
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          python scripts/package-fabric.py --check-tag "$RELEASE_TAG"
+          test "$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4.8.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          validate-wrappers: true
+          cache-read-only: true
+      - name: Build and verify
+        run: bash ./gradlew cleanBuild build collect --no-daemon --stacktrace
+      - name: Stage release assets
+        run: python scripts/package-fabric.py build/libs --stage release-assets
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-draft
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Create or resume prerelease draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          cd release-assets
+          sha256sum --strict -c SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)" = "$GITHUB_SHA"
+          if ! gh release view "$RELEASE_TAG" --json isDraft >/dev/null; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease \
+              --title "Accellium $RELEASE_TAG" --notes-file release-notes.md
+          fi
+          test "$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '.isDraft and .isPrerelease')" = true
+          existing=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          downloaded=$(mktemp -d)
+          for asset in Accellium-*.jar SHA256SUMS build-metadata.json LICENSE NOTICE.md LICENSE-*.txt; do
+            if grep -Fqx -- "$asset" <<< "$existing"; then
+              gh release download "$RELEASE_TAG" --pattern "$asset" --dir "$downloaded"
+              cmp -- "$asset" "$downloaded/$asset"
+            else
+              gh release upload "$RELEASE_TAG" "$asset"
+            fi
+          done
