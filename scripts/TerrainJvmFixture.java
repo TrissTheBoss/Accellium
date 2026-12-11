@@ -45,13 +45,18 @@ public final class TerrainJvmFixture extends PerlinNoise {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) {
-            throw new IllegalArgumentException("Expected seed, width, x origin and z origin");
+        if (args.length != 6) {
+            throw new IllegalArgumentException("Expected seed, width, x origin, z origin, warmups and repeats");
         }
         long seed = Long.parseLong(args[0]);
         int width = Integer.parseInt(args[1]);
         int originX = Integer.parseInt(args[2]);
         int originZ = Integer.parseInt(args[3]);
+        int warmups = Integer.parseInt(args[4]);
+        int repeats = Integer.parseInt(args[5]);
+        if (warmups < 1 || warmups > 50 || repeats < 1 || repeats > 50) {
+            throw new IllegalArgumentException("Warmups and repeats must be between 1 and 50");
+        }
         if (width < 1 || width > 512) {
             throw new IllegalArgumentException("Width must be between 1 and 512");
         }
@@ -65,6 +70,28 @@ public final class TerrainJvmFixture extends PerlinNoise {
                 noise.sample(data, row * width + column, count, x, -4.125, z);
             }
         }
+        float[] results = new float[count];
+        long[] elapsed = new long[repeats];
+        for (int run = -warmups; run < repeats; run++) {
+            long start = System.nanoTime();
+            for (int row = 0; row < width; row++) {
+                for (int column = 0; column < width; column++) {
+                    double x = ((double) originX + column) / 16.0;
+                    double z = ((double) originZ + row) / 16.0;
+                    results[row * width + column] = noise.get(x, -4.125, z);
+                }
+            }
+            long duration = System.nanoTime() - start;
+            if (run >= 0) {
+                elapsed[run] = duration;
+            }
+        }
+        for (int index = 0; index < count; index++) {
+            if (Float.floatToRawIntBits(results[index]) != data.getInt((5 * count + index) * 4)) {
+                throw new IllegalStateException("JVM output changed at sample " + index);
+            }
+        }
+        System.err.println(java.util.Arrays.toString(elapsed));
         data.position(count * 36);
         data.put(noise.perms);
         try (BufferedOutputStream output = new BufferedOutputStream(System.out)) {

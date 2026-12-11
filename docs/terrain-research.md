@@ -119,3 +119,24 @@ samples per backend. The GPU permutation kernel also matched all 3,072 samples. 
 server performance. Further work needs timed equivalent JVM and GPU
 workloads, device coverage, coordinate edge cases, and the actual density
 pipeline before any server integration.
+
+## Timed seeded fixture
+
+The comparison also reports `jvm_elapsed_ns` and, with `--device`,
+`seeded_gpu_elapsed_ns`. Use `--warmups` and `--repeats` to choose
+between 1 and 50 runs for each. The JVM loop times coordinate calculation
+and calls to `PerlinNoise.get`. The GPU loop times uploading the prepared
+float fractions, lattice coordinates and permutation table, kernel dispatch,
+and blocking readback. Each measured GPU output is checked against the JVM
+fixture. Initialization, JVM fixture generation, GPU context creation and
+GPU input preparation are outside the timed intervals. The JVM and GPU do
+different amounts of preparation, so these samples alone cannot establish
+an end-to-end speedup.
+
+A Windows smoke check used seed -1, origin (-17, -33), width 32, three
+warmups and three measured runs on the RX 6800 XT. All measured GPU outputs
+matched the JVM. A separate CPU-only run used seed 0, width 8, one warmup
+and one measured run and matched the reference. These checks establish that
+both modes execute and report samples. A reproducible performance study
+still needs repeated trials, appropriate warmup, and comparable preparation
+costs.
