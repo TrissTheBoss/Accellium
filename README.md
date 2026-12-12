@@ -1,6 +1,8 @@
 # Accellium
 
-![Accellium logo](logo.png)
+<p align="center">
+  <img src="logo.png" alt="Accellium Logo" width="30%" />
+</p>
 
 Accellium is an independent fork project based on [Arclight](https://github.com/IzzelAliz/Arclight), targeting a hybrid Minecraft Java Edition 26.3 server for Fabric mods and Bukkit, Spigot and compatible Paper plugins. Accellium has no affiliation with Arclight, Mojang, Microsoft or PaperMC.
 
