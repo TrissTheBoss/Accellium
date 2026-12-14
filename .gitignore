@@ -9,3 +9,8 @@ run_*/
 run
 .paper-work/
 __pycache__/
+
+# Local benchmark recordings and diagnostic artifacts
+*.jfr
+*.hprof
+/accellium-*.tar.gz
