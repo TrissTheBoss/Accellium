@@ -6,11 +6,16 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.chunk.ChunkAccess;
 
 public interface WorldEntitySpawnerBridge {
 
     interface EntityDensityManagerBridge {
+
+        NaturalSpawner.SpawnPredicate bridge$naturalSpawnPredicate();
+
+        NaturalSpawner.AfterSpawnCallback bridge$naturalSpawnCallback();
 
         void bridge$updateDensity(Mob mobEntity, ChunkAccess chunk);
 

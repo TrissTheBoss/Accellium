@@ -480,7 +480,11 @@ public abstract class ServerLevelMixin extends LevelMixin implements ServerLevel
     public void arclight$closeOnChunkUnloading(LevelChunk chunkIn, CallbackInfo ci) {
         for (BlockEntity tileentity : chunkIn.getBlockEntities().values()) {
             if (tileentity instanceof Container) {
-                for (HumanEntity h : Lists.newArrayList(((IInventoryBridge) tileentity).getViewers())) {
+                var viewers = ((IInventoryBridge) tileentity).getViewers();
+                if (viewers == null || viewers.isEmpty()) {
+                    continue;
+                }
+                for (HumanEntity h : Lists.newArrayList(viewers)) {
                     if (h instanceof CraftHumanEntity) {
                         ((CraftHumanEntity) h).getHandle().closeContainer();
                     }

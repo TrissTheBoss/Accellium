@@ -14,9 +14,23 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(NaturalSpawner.SpawnState.class)
 public abstract class NaturalSpawner_SpawnStateMixin implements WorldEntitySpawnerBridge.EntityDensityManagerBridge {
+
+    @Unique private final NaturalSpawner.SpawnPredicate arclight$spawnPredicate = this::bridge$canSpawn;
+    @Unique private final NaturalSpawner.AfterSpawnCallback arclight$spawnCallback = this::bridge$updateDensity;
+
+    @Override
+    public NaturalSpawner.SpawnPredicate bridge$naturalSpawnPredicate() {
+        return this.arclight$spawnPredicate;
+    }
+
+    @Override
+    public NaturalSpawner.AfterSpawnCallback bridge$naturalSpawnCallback() {
+        return this.arclight$spawnCallback;
+    }
 
     // @formatter:off
     @Shadow protected abstract void afterSpawn(Mob p_234990_1_, ChunkAccess p_234990_2_);

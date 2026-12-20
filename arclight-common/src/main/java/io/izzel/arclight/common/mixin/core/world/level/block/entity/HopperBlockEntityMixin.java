@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalLongRef;
+import io.izzel.arclight.api.ArclightPlatform;
 import io.izzel.arclight.common.bridge.core.world.IInventoryBridge;
 import io.izzel.arclight.common.bridge.core.world.level.WorldBridge;
 import io.izzel.arclight.common.mod.server.ArclightServer;
@@ -20,6 +21,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.Hopper;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -39,6 +41,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -115,13 +118,28 @@ public abstract class HopperBlockEntityMixin extends BaseContainerBlockEntityMix
             : ((IInventoryBridge) container).getOwnerInventory();
     }
 
+    @Unique
+    private static final boolean arclight$hopperTransferFastPath =
+        Boolean.getBoolean("accellium.cpu.hopperTransferFastPath");
+
+    @Unique
+    private static boolean arclight$canSkipTransferEvent(HopperBlockEntity hopper, Container other) {
+        return arclight$hopperTransferFastPath && hopper != null
+            && hopper.getClass() == HopperBlockEntity.class && other.getClass() == BarrelBlockEntity.class
+            && ArclightPlatform.current() == ArclightPlatform.FABRIC && Bukkit.isPrimaryThread()
+            && !InventoryMoveItemEvent.getHandlerList().hasListeners();
+    }
+
     // Somehow this works for Forge again.
     // Removing requires = 0
     // For Forge&NeoForge, see also VanillaInventoryCodeHooksMixin and respective HopperBlockEntityMixin
     @Decorate(method = "ejectItems", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/HopperBlockEntity;addItem(Lnet/minecraft/world/Container;Lnet/minecraft/world/Container;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Direction;)Lnet/minecraft/world/item/ItemStack;"))
     private static ItemStack arclight$moveItem(Container source, Container destination, ItemStack stack, Direction direction) throws Throwable {
         var entity = (HopperBlockEntity) ArclightCaptures.getTickingBlockEntity();
-        if (entity != null) {
+        if (arclight$canSkipTransferEvent(entity, destination)) {
+            // Preserve the two defensive copies in the Bukkit conversion path.
+            stack = stack.copy().copy();
+        } else if (entity != null) {
             CraftItemStack original = CraftItemStack.asCraftMirror(stack);
 
             Inventory destinationInventory;
@@ -149,7 +167,10 @@ public abstract class HopperBlockEntityMixin extends BaseContainerBlockEntityMix
     @Decorate(method = "tryTakeInItemFromSlot", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/HopperBlockEntity;addItem(Lnet/minecraft/world/Container;Lnet/minecraft/world/Container;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Direction;)Lnet/minecraft/world/item/ItemStack;"))
     private static ItemStack arclight$pullItem(Container source, Container destination, ItemStack stack, Direction direction) throws Throwable {
         var entity = (HopperBlockEntity) ArclightCaptures.getTickingBlockEntity();
-        if (entity != null) {
+        if (arclight$canSkipTransferEvent(entity, source)) {
+            // Preserve the two defensive copies in the Bukkit conversion path.
+            stack = stack.copy().copy();
+        } else if (entity != null) {
             CraftItemStack original = CraftItemStack.asCraftMirror(stack);
 
             Inventory sourceInventory;

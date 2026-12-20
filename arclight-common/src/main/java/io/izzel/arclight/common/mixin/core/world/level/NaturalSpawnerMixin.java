@@ -29,6 +29,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -38,6 +39,10 @@ import java.util.List;
 
 @Mixin(NaturalSpawner.class)
 public abstract class NaturalSpawnerMixin {
+
+    @Unique
+    private static final boolean accellium$skipUnobservedSpawnEvents =
+        !"false".equalsIgnoreCase(System.getProperty("accellium.cpu.skipUnobservedSpawnEvents"));
 
     @io.izzel.arclight.common.mod.mixins.annotation.TransformAccess(org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC)
     private static int globalLimitForCategory(ServerLevel level, MobCategory category, int chunks) {
@@ -62,11 +67,11 @@ public abstract class NaturalSpawnerMixin {
      */
     @Overwrite
     public static void spawnForChunk(ServerLevel level, LevelChunk chunk, NaturalSpawner.SpawnState state, List<MobCategory> spawningCategories) {
+        var density = (WorldEntitySpawnerBridge.EntityDensityManagerBridge) state;
         for (MobCategory mobCategory : spawningCategories) {
-            if (((WorldEntitySpawnerBridge.EntityDensityManagerBridge) state).bridge$canSpawnLocal(mobCategory, chunk.getPos())) {
+            if (density.bridge$canSpawnLocal(mobCategory, chunk.getPos())) {
                 spawnCategoryForChunk(mobCategory, level, chunk,
-                    ((WorldEntitySpawnerBridge.EntityDensityManagerBridge) state)::bridge$canSpawn,
-                    ((WorldEntitySpawnerBridge.EntityDensityManagerBridge) state)::bridge$updateDensity);
+                    density.bridge$naturalSpawnPredicate(), density.bridge$naturalSpawnCallback());
             }
         }
     }
@@ -77,14 +82,17 @@ public abstract class NaturalSpawnerMixin {
     private static boolean arclight$preCreatureNaturalSpawn(ServerLevel level, MobCategory category, StructureManager structures,
                                                             ChunkGenerator generator, MobSpawnSettings.SpawnerData data,
                                                             BlockPos.MutableBlockPos pos, double playerDistanceSquared) throws Throwable {
-        var event = new PreCreatureSpawnEvent(
-            CraftLocation.toBukkit(pos, ((WorldBridge) level).bridge$getWorld()),
-            CraftEntityType.minecraftToBukkit(data.type()), CreatureSpawnEvent.SpawnReason.NATURAL);
-        if (!event.callEvent()) {
-            if (event.shouldAbortSpawn()) {
-                return (boolean) DecorationOps.cancel().invoke();
+        if (!accellium$skipUnobservedSpawnEvents
+            || PreCreatureSpawnEvent.getHandlerList().getRegisteredListeners().length != 0) {
+            var event = new PreCreatureSpawnEvent(
+                CraftLocation.toBukkit(pos, ((WorldBridge) level).bridge$getWorld()),
+                CraftEntityType.minecraftToBukkit(data.type()), CreatureSpawnEvent.SpawnReason.NATURAL);
+            if (!event.callEvent()) {
+                if (event.shouldAbortSpawn()) {
+                    return (boolean) DecorationOps.cancel().invoke();
+                }
+                return false;
             }
-            return false;
         }
         return (boolean) DecorationOps.callsite().invoke(level, category, structures, generator, data, pos, playerDistanceSquared);
     }

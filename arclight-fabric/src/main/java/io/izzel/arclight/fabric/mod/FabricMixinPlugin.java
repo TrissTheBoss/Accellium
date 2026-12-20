@@ -13,6 +13,39 @@ import org.slf4j.LoggerFactory;
 public class FabricMixinPlugin extends ArclightMixinPlugin implements AbstractBootstrap {
 
     @Override
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.world.level.DensityVolumeMixin")
+            && System.getProperty("accellium.opencl.worker") == null) {
+            return false;
+        }
+        if (mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.world.level.PerlinGradientMixin")
+            && !Boolean.getBoolean("accellium.cpu.perlinGradientTable")) {
+            return false;
+        }
+        if (mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.world.level.PaletteScratchMixin")
+            && !Boolean.getBoolean("accellium.cpu.paletteScratch")) {
+            return false;
+        }
+        if (mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.world.level.PalettedContainerMixin")
+            && "false".equalsIgnoreCase(System.getProperty("accellium.cpu.singleValuePalette"))) {
+            return false;
+        }
+        if ((mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.world.level.MaterialSystemMixin")
+            || mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.world.level.MaterialRuleContextMixin"))
+            && !Boolean.getBoolean("accellium.cpu.surfaceDensityScratch")) {
+            return false;
+        }
+        if ((mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.server.level.ChunkTaskQueueProfileMixin")
+            || mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.server.level.ChunkReadinessProfileMixin")
+            || mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.server.level.PlayerTicketSlotProfileMixin")
+            || mixinClassName.equals("io.izzel.arclight.fabric.mixin.core.server.level.PlayerTicketReadinessProfileMixin"))
+            && !Boolean.getBoolean("accellium.profile.chunkQueue")) {
+            return false;
+        }
+        return super.shouldApplyMixin(targetClassName, mixinClassName);
+    }
+
+    @Override
     public void onLoad(String mixinPackage) {
         ArclightCommon.setInstance(new FabricCommonImpl());
         super.onLoad(mixinPackage);
