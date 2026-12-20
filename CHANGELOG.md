@@ -1,14 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.3
 
-## 0.1.0-alpha.2
+### Changed
 
-### Fixed
+- Reduced allocation in Fabric single-value chunk palettes, natural spawning and inventory viewer handling on chunk unload.
+- Added opt-in CPU experiments, chunk scheduling diagnostics and an OpenCL terrain verifier. The OpenCL verifier is disabled by default and the CPU remains authoritative.
 
-- The Minecraft F3 debug screen shows Accellium Asterfall as the server brand.
+### Validation
 
-## 0.1.0-alpha.1
+- Preserved the Minecraft 26.3, Fabric Loader 0.20.1, Fabric API 0.165.2+26.3 and Java 25 baseline.
+- See the [roadmap](ROADMAP.md) and [benchmark report](docs/benchmark.md) for compatibility fixtures, scoped measurements and open limits.
+
+## 0.1.0-alpha.2 and earlier
 
 ### Added
 
@@ -19,4 +23,5 @@
 
 ### Fixed
 
+- The Minecraft F3 debug screen shows Accellium Asterfall as the server brand.
 - Paper source preparation on Windows handles non-POSIX permissions and CRLF patch checkouts.
