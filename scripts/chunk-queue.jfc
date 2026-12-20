@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration version="2.0" label="Accellium tick tracing" description="Opt-in server tick and terrain profiling" provider="Accellium">
+    <event name="jdk.MethodTrace">
+        <setting name="enabled">true</setting>
+        <setting name="filter">net.minecraft.server.MinecraftServer::tickServer</setting>
+        <setting name="threshold">0 ms</setting>
+        <setting name="stackTrace">false</setting>
+    </event>
+    <event name="minecraft.ChunkGeneration">
+        <setting name="enabled">true</setting>
+        <setting name="threshold">0 ms</setting>
+        <setting name="stackTrace">false</setting>
+    </event>
+    <event name="jdk.GCPhasePause">
+        <setting name="enabled">true</setting>
+        <setting name="threshold">0 ms</setting>
+    </event>
+    <event name="jdk.ExecutionSample">
+        <setting name="enabled">true</setting>
+        <setting name="period">20 ms</setting>
+    </event>
+  <event name="accellium.ChunkBatchPending"><setting name="enabled">true</setting></event>
+  <event name="accellium.ChunkPollDeferred"><setting name="enabled">true</setting></event>
+<event name="accellium.ChunkTaskQueueDelay"><setting name="enabled">true</setting><setting name="threshold">2 ms</setting></event>    <event name="accellium.PlayerTicketSlot"><setting name="enabled">true</setting></event>
+    <event name="accellium.ChunkReadinessDependency"><setting name="enabled">true</setting></event>
+</configuration>

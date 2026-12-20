@@ -182,3 +182,22 @@ __kernel void perlin_normal(uint width, int origin_x, int origin_z, double origi
     output[i] = mode == 1 ? sum * sum : sum;
 }
 #endif
+#ifdef cl_khr_fp64
+__kernel void server_volume(uint sx, uint sy, int ox, int oy, int oz, int dx, int dy, int dz,
+                            uint layers, __global const double *params,
+                            __global const uchar *perms, __global const float *amps,
+                            __global float *output) {
+    size_t i = get_global_id(0);
+    uint column = (uint)(i / sy);
+    double x = (int)((uint)ox + (column % sx) * (uint)dx);
+    double y = (int)((uint)oy + (uint)(i % sy) * (uint)dy);
+    double z = (int)((uint)oz + (column / sx) * (uint)dz);
+    float result = 0.0f;
+    for (uint layer = 0; layer < layers; ++layer) {
+        __global const double *state = params + 5 * layer;
+        result += amps[layer] * perlin_at(x * state[3], y * state[4], z * state[3],
+                                         state, perms + 256 * layer);
+    }
+    output[i] = result;
+}
+#endif
